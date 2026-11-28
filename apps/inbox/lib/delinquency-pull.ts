@@ -125,11 +125,13 @@ export async function pullDelinquency(day: string, seconds = 42): Promise<Report
 
   const { using } = found;
   const { rows, partial, readAs } = found.got;
+  const early = { total: 0, tenants: 0 };
   const owing: { id: number; name: string; status: string | null; balance: number; oldest: string | null }[] = [];
   for (const t of rows) {
     const id = num(pick(t, ["TenantID", "TenantId", "ID"], readAs, "tenantId"));
     if (id === null) continue;
-    const o = readOwed(t, readAs);
+    const o = readOwed(t, readAs, day);
+    if (o && o.notYetDue >= 0.01) { early.total += o.notYetDue; early.tenants += 1; }
     // A credit is not a debt, and a few cents is rounding.
     if (!o || o.balance < 1) continue;
     const name = readName(String(pick(t, ["Name", "LastNameFirstName", "TenantDisplayID"], readAs, "name") ?? ""))
@@ -180,5 +182,8 @@ export async function pullDelinquency(day: string, seconds = 42): Promise<Report
     daysLate: o.oldest ? daysBetween(o.oldest, day) : null,
   }));
 
-  return { ...blank, ok: true, debtors, tenantsRead: rows.length, partial, using, readAs };
+  return {
+    ...blank, ok: true, debtors, tenantsRead: rows.length, partial, using, readAs,
+    notYetDue: { total: Math.round(early.total * 100) / 100, tenants: early.tenants },
+  };
 }

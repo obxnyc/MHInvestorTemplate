@@ -224,6 +224,33 @@ t("the test tenant is not in the list", () => !withTest.text.includes("Graber") 
 t("and not in any total: current is still $950 for 2 tenants",
   () => withTest.subject.includes("current tenants owe $950.00 (2)"));
 
+/* ---- rent posted early (28 November 2026): December's rent sat on every
+   tenant as an open charge and 180 "owed" $241k. The fixture has a tenant
+   who owes ONLY next month's rent, and one who is behind on November AND
+   has December posted -- with one or the other alone, "count everything"
+   and "count what is due" can give the same number. */
+const DAY = "2026-11-28";
+const early = { OpenReceivables: [{ AmountDue: 1200, TransactionDate: "2026-12-01T00:00:00" }] };
+const behind = { OpenReceivables: [
+  { AmountDue: 1200, TransactionDate: "2026-12-01T00:00:00" },
+  { AmountDue: 450, TransactionDate: "2026-11-01T00:00:00" },
+] };
+t("a tenant who owes only next month's rent owes nothing yet",
+  () => D.readOwed(early, {}, DAY).balance === 0 && D.readOwed(early, {}, DAY).notYetDue === 1200);
+t("a tenant behind on this month is behind by this month alone, not next month's too",
+  () => D.readOwed(behind, {}, DAY).balance === 450 && D.readOwed(behind, {}, DAY).notYetDue === 1200);
+t("days late count from the overdue charge, never the early one",
+  () => D.readOwed(behind, {}, DAY).oldest === "2026-11-01");
+t("a charge dated today is due today, not late",
+  () => D.readOwed({ OpenReceivables: [{ AmountDue: 100, TransactionDate: "2026-11-28T00:00:00" }] }, {}, DAY).balance === 0);
+t("yesterday's is late",
+  () => D.readOwed({ OpenReceivables: [{ AmountDue: 100, TransactionDate: "2026-11-27T00:00:00" }] }, {}, DAY).balance === 100);
+t("a charge with no date is counted as owed, not waved through",
+  () => D.readOwed({ OpenReceivables: [{ AmountDue: 75 }] }, {}, DAY).balance === 75);
+t("the email says how much posted-early rent was left out",
+  () => D.render({ ...base, debtors, notYetDue: { total: 216000, tenants: 180 } }).text
+        .includes("Not counted: $216,000.00 of rent already posted that is not due yet (180 tenants)"));
+
 let bad = 0;
 for (const [name, ok, why] of checks) {
   console.log(`${ok ? "ok  " : "FAIL"}  ${name}${why ? `  (${why})` : ""}`);

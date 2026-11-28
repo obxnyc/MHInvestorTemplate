@@ -50,6 +50,9 @@ export type Report = {
   /** Which request and which fields answered. */
   using: string | null;
   readAs: Record<string, string>;
+  /** Rent posted before it is due (next month's, posted early): how much,
+   *  and on how many current tenants. Never counted as owed. */
+  notYetDue?: { total: number; tenants: number };
 };
 
 /* ---------------------------------------------------------------- reading */
@@ -107,22 +110,41 @@ export function readCharge(c: Record<string, unknown>, readAs: Record<string, st
  * tenant is paid up, and a report built on that reading would tell four
  * people every morning that nobody owes anything.
  */
+/**
+ * What a tenant is BEHIND on, as of `day`.
+ *
+ * NOT WHAT THEY OWE. Sam posts next month's rent about five days before the
+ * month starts, because people like to pay early -- so on 28 November every
+ * tenant in every home carried December's rent as an open charge, and the
+ * report said 180 current tenants owed $241,219 when about twenty were
+ * actually behind. A charge dated on or after `day` has not fallen due; it
+ * is counted apart (`notYetDue`) and never as late. A charge with no date
+ * cannot be placed and is counted as owed, which is the side to err on.
+ *
+ * `day` is optional only so a caller probing whether the records carry a
+ * balance at all need not invent one.
+ */
 export function readOwed(
-  t: Record<string, unknown>, readAs: Record<string, string>,
-): { balance: number; oldest: string | null } | null {
+  t: Record<string, unknown>, readAs: Record<string, string>, day?: string,
+): { balance: number; oldest: string | null; notYetDue: number } | null {
   const list = t.OpenReceivables ?? t.openReceivables ?? t.OpenCharges;
   if (Array.isArray(list)) {
     let balance = 0;
+    let notYetDue = 0;
     let oldest: string | null = null;
     for (const raw of list) {
       if (!raw || typeof raw !== "object") continue;
       const c = readCharge(raw as Record<string, unknown>, readAs);
       if (!c || c.open <= 0.004) continue;
+      if (day && c.date && c.date >= day) { notYetDue += c.open; continue; }
       balance += c.open;
       if (c.date && (!oldest || c.date < oldest)) oldest = c.date;
     }
     readAs.balance ??= "OpenReceivables";
-    return { balance: Math.round(balance * 100) / 100, oldest };
+    return {
+      balance: Math.round(balance * 100) / 100, oldest,
+      notYetDue: Math.round(notYetDue * 100) / 100,
+    };
   }
 
   let b = pick(t, ["Balance", "OpenBalance", "CurrentBalance", "TotalBalance", "BalanceDue"],
@@ -133,7 +155,9 @@ export function readOwed(
       readAs, "balanceInner");
   }
   const n = num(b);
-  return n === null ? null : { balance: Math.round(n * 100) / 100, oldest: null };
+  // A bare balance cannot be split by due date. Only read when Rent Manager
+  // refuses the open-receivables embed; the report says which was used.
+  return n === null ? null : { balance: Math.round(n * 100) / 100, oldest: null, notYetDue: 0 };
 }
 
 /** "Larabee, Megan" is how Rent Manager writes a name and not how anybody
@@ -447,6 +471,9 @@ export function render(
     lines.push(current.length
       ? `${current.length} current tenant${current.length === 1 ? "" : "s"} owe ${usd(curTotal)}.`
       : `No current tenant owes anything. ${r.tenantsRead} tenant records were read from Rent Manager.`);
+    if (r.notYetDue && r.notYetDue.total >= 1) {
+      lines.push(`Not counted: ${usd(r.notYetDue.total)} of rent already posted that is not due yet (${r.notYetDue.tenants} tenant${r.notYetDue.tenants === 1 ? "" : "s"}).`);
+    }
     textAging(current);
     if (current.length) { lines.push(""); textRows(current); }
   }
@@ -533,6 +560,8 @@ export function render(
       + (current.length
         ? `<p style="font-size:18px;margin:6px 0"><b>${current.length}</b> current tenant${current.length === 1 ? "" : "s"} owe <b style="color:#b91c1c">${usd(curTotal)}</b></p>`
         : `<p style="font-size:18px">No current tenant owes anything.</p><p style="color:#6b7280">${r.tenantsRead} tenant records were read from Rent Manager.</p>`)
+      + (r.notYetDue && r.notYetDue.total >= 1
+        ? `<p style="margin:2px 0 8px;font-size:13px;color:#6b7280">Not counted: ${usd(r.notYetDue.total)} of rent already posted that is not due yet (${r.notYetDue.tenants} tenant${r.notYetDue.tenants === 1 ? "" : "s"}).</p>` : "")
       + buckets(current)
       + table(current, true));
 
