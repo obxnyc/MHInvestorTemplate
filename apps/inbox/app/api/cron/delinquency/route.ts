@@ -4,8 +4,8 @@ import { cronKeyOk } from "@/lib/cron-key";
 import { pullDelinquency } from "@/lib/delinquency-pull";
 import { pullVacancies } from "@/lib/vacancy-pull";
 import { pullLeads, type LeadsProbe } from "@/lib/leads-pull";
-import { activeRecipients, newYork, render, SEND_HOUR, type Recipient, type Report, type Vacancies, type Leads } from "@/lib/delinquency";
-import { sendEmailChecked } from "@/lib/notify";
+import { activeRecipients, newYork, render, renderSms, SEND_HOUR, type Recipient, type Report, type Vacancies, type Leads } from "@/lib/delinquency";
+import { sendEmailChecked, sendSms } from "@/lib/notify";
 import { readArrivals, intakeVerdict } from "@/lib/intake-health";
 
 export const runtime = "nodejs";
@@ -105,12 +105,18 @@ async function handle(req: Request) {
   const mail = render(report, vac, intake, leads);
 
   const { data: list } = await db.from("report_recipients")
-    .select("email, name, starts_on, ends_on").eq("report", REPORT);
-  const to = activeRecipients((list ?? []) as Recipient[], now.day).map((r) => r.email);
+    .select("email, name, starts_on, ends_on, phone").eq("report", REPORT);
+  const active = activeRecipients((list ?? []) as Recipient[], now.day);
+  // One email per address and one text per number, however many rows
+  // happen to name them.
+  const to = [...new Set(active.map((r) => r.email.trim().toLowerCase()))];
+  const phones = [...new Set(active.map((r) => r.phone).filter((p): p is string => !!p))];
+  const sms = renderSms(report, vac, leads);
 
   if (dry) {
     return NextResponse.json({
-      dry: true, to, subject: mail.subject, text: mail.text,
+      dry: true, to, phones: phones.map((p) => `...${p.slice(-4)}`), sms,
+      subject: mail.subject, text: mail.text,
       ok: report.ok, error: report.error, owing: report.debtors.length,
       tenantsRead: report.tenantsRead, partial: report.partial,
       using: report.using, readAs: report.readAs,
@@ -120,8 +126,18 @@ async function handle(req: Request) {
   }
 
   const sent = await sendEmailChecked(to, mail.subject, mail.text, mail.html);
+  /* The text goes whether or not the email did: it is the other way of
+     hearing about the morning, and a refused email is exactly when it is
+     wanted. Each number's result is recorded, because a text that did not
+     go and a text that went look the same from here. */
+  const texted: string[] = [];
+  for (const p of phones) {
+    const sid = await sendSms(p, sms);
+    texted.push(`${sid ? "texted" : "TEXT FAILED to"} ...${p.slice(-4)}`);
+  }
   const detail = [
     sent.detail,
+    ...texted,
     report.ok
       ? `${report.debtors.length} owing of ${report.tenantsRead} read via ${report.using}${report.partial ? " (partial)" : ""}`
       : `no report: ${report.error}`,
