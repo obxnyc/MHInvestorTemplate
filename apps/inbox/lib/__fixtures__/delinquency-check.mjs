@@ -251,6 +251,46 @@ t("the email says how much posted-early rent was left out",
   () => D.render({ ...base, debtors, notYetDue: { total: 216000, tenants: 180 } }).text
         .includes("Not counted: $216,000.00 of rent already posted that is not due yet (180 tenants)"));
 
+/* ---- split by entity (28 November 2026) */
+const O = (name, kind) => ({ name, kind });
+t("a Musgrove house is Musgrove", () => D.entityOf(null, O("Musgrove Holdings LLC", "investor")) === "Musgrove Holdings");
+t("a Larabee house is Larabee Homes", () => D.entityOf(null, O("Larabee Homes", "investor")) === "Larabee Homes");
+t("an owner marked ours (Hudson Yards) is Larabee Homes", () => D.entityOf(O("Hudson Yards LLC", "ours"), null) === "Larabee Homes");
+t("an investor's house is Dutch Doors", () => D.entityOf(null, O("Conor Dolan", "investor")) === "Dutch Doors");
+t("in a park, the HOME's owner decides, not the park's",
+  () => D.entityOf(O("RNMK Homes LLC", "investor"), O("Larabee Homes", "investor")) === "Dutch Doors");
+t("a resident-owned home pays lot rent, which follows the park",
+  () => D.entityOf(O("Charlie Nemier", "resident"), O("Larabee Homes", "investor")) === "Larabee Homes");
+t("a park nobody is on file for is ours", () => D.entityOf(null, null) === "Larabee Homes");
+const ent = [
+  { ...debtors[0], entity: "Dutch Doors" },   // Small, $50
+  { ...debtors[1], entity: "Larabee Homes" }, // Large, $900
+  { ...debtors[2], entity: "Musgrove Holdings" },
+  { rmTenantId: 4, name: "Loose", status: "Current", place: null, balance: 20, oldest: null, daysLate: 3, entity: null },
+];
+const et = D.render({ ...base, debtors: ent }).text;
+t("current tenants are grouped Larabee, Dutch Doors, Musgrove, in that order",
+  () => et.indexOf("LARABEE HOMES (1, $900.00)") < et.indexOf("DUTCH DOORS (1, $50.00)"));
+t("a tenant whose home is not matched is still listed, in a group of their own",
+  () => et.includes("HOME NOT MATCHED (1, $20.00)") && et.includes("Loose"));
+t("past tenants are grouped too", () => et.indexOf("MUSGROVE HOLDINGS (1, $300.00)") > et.indexOf("PAST TENANTS"));
+
+/* ---- the text message */
+const sms = D.renderSms({ ...base, debtors: ent }, vac, leads);
+t("the text says what current tenants owe, split by book",
+  () => sms.includes("Current tenants owe $970 (3)") && sms.includes("Larabee Homes: $900 (1)")
+     && sms.includes("Dutch Doors: $50 (1)") && sms.includes("Musgrove Holdings: $0 (0)"));
+t("and what past tenants owe, apart", () => sms.includes("Past tenants owe $300 (1)"));
+t("no tenant's name goes in a text that sits on a lock screen",
+  () => !/Small|Large|Former|Loose/.test(sms));
+t("leads and homes are in it",
+  () => sms.includes("1 application, 2 inquiries") && sms.includes("Homes: 3 for rent, 3 on the way"));
+t("a failed read is said, never texted as zeroes",
+  () => { const f = D.renderSms({ ...base, ok: false, error: "x" });
+          return /could not be read/.test(f) && !/owe \$0/.test(f); });
+t("the test tenant is not in the text's totals either",
+  () => D.renderSms({ ...base, debtors: [{ ...debtors[0], name: "Samantha Graber" }] }).includes("Current tenants owe $0 (0)"));
+
 let bad = 0;
 for (const [name, ok, why] of checks) {
   console.log(`${ok ? "ok  " : "FAIL"}  ${name}${why ? `  (${why})` : ""}`);

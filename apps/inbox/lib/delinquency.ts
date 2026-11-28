@@ -33,7 +33,47 @@ export type Debtor = {
   daysLate: number | null;
   /** A number to ring, E.164, when we hold one for them. */
   phone?: string | null;
+  /** Whose home it is, for the split the owner reads by. Null when the
+   *  tenant is not matched to a home here, so the owner cannot be known. */
+  entity?: Entity | null;
 };
+
+/* ---------------------------------------------------------------- entities */
+
+/**
+ * The three books the owner reads the money by (28 November 2026): Larabee
+ * Homes, Dutch Doors -- every home managed for somebody else -- and Musgrove
+ * Holdings. Order is his.
+ */
+export const ENTITIES = ["Larabee Homes", "Dutch Doors", "Musgrove Holdings"] as const;
+export type Entity = (typeof ENTITIES)[number];
+
+export type OwnerRef = { name: string | null; kind: string | null } | null;
+
+/**
+ * Whose book a home is in.
+ *
+ * The HOME's owner when there is one, because in a park the land and the
+ * home belong to different people and the tenant's rent follows the home.
+ * A resident-owned home pays lot rent, which follows the park, and so does
+ * a home with no owner on file. A park with no owner on file is ours.
+ */
+export function entityOf(home: OwnerRef, park: OwnerRef): Entity {
+  const owner = home && home.kind !== "resident" && home.name ? home : park;
+  if (!owner?.name) return "Larabee Homes";
+  if (/musgrove/i.test(owner.name)) return "Musgrove Holdings";
+  if (owner.kind === "ours" || /^larabee homes\b/i.test(owner.name)) return "Larabee Homes";
+  return "Dutch Doors";
+}
+
+/** Debtors grouped by entity in the owner's order, then anybody whose home
+ *  is not matched, so the groups always add up to the whole list. */
+export function byEntity(list: Debtor[]): { label: string; list: Debtor[] }[] {
+  const out = ENTITIES.map((e) => ({ label: e as string, list: list.filter((d) => d.entity === e) }));
+  const loose = list.filter((d) => !d.entity || !(ENTITIES as readonly string[]).includes(d.entity));
+  if (loose.length) out.push({ label: "Home not matched", list: loose });
+  return out.filter((g) => g.list.length);
+}
 
 export type Report = {
   /** New York calendar day, YYYY-MM-DD. */
@@ -204,10 +244,62 @@ export const SEND_HOUR = 10;
 
 /* ---------------------------------------------------------------- who gets it */
 
-export type Recipient = { email: string; name: string | null; starts_on: string | null; ends_on: string | null };
+export type Recipient = {
+  email: string; name: string | null; starts_on: string | null; ends_on: string | null;
+  /** E.164; when set the report is texted here too (074). */
+  phone?: string | null;
+};
 
 /** Who gets today's report. Somebody starting on the 15th is on the list
  *  now and receives nothing until the 15th. */
+/**
+ * The morning report as one text message.
+ *
+ * Asked for by the owner (28 November 2026) to read the numbers without
+ * opening the email. It says the answers -- what current tenants owe, split
+ * by book, what past tenants owe, new leads, homes to fill -- and points at
+ * the email for the names. Names and balances of individual tenants stay
+ * out of it: a text sits on a lock screen.
+ *
+ * A failed read is said, never sent as zeroes.
+ */
+export function renderSms(r: Report, vac: Vacancies = null, leads: Leads = null): string {
+  const short = new Date(`${r.day}T12:00:00Z`).toLocaleDateString("en-US",
+    { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+  const whole = (n: number) => usd(Math.round(n)).replace(/\.00$/, "");
+  const lines = [`Larabee morning report, ${short}`];
+  if (!r.ok) {
+    lines.push("Balances could not be read from Rent Manager this morning -- this is not a clean bill. Details in the email.");
+  } else {
+    const owing = (r.debtors ?? []).filter((d) => !isTestTenant(d.name));
+    const cur = owing.filter((d) => isCurrent(d.status));
+    const past = owing.filter((d) => !isCurrent(d.status));
+    const tot = (l: Debtor[]) => l.reduce((s, d) => s + d.balance, 0);
+    lines.push(`Current tenants owe ${whole(tot(cur))} (${cur.length})${r.partial ? " -- incomplete" : ""}`);
+    for (const e of ENTITIES) {
+      const l = cur.filter((d) => d.entity === e);
+      lines.push(`  ${e}: ${whole(tot(l))} (${l.length})`);
+    }
+    const loose = cur.filter((d) => !d.entity);
+    if (loose.length) lines.push(`  Home not matched: ${whole(tot(loose))} (${loose.length})`);
+    lines.push(`Past tenants owe ${whole(tot(past))} (${past.length})`);
+  }
+  if (leads) {
+    const l = leads.list;
+    const apps = l.filter((x) => x.kind === "application").length;
+    lines.push(l.length
+      ? `New in 24 hrs: ${apps} application${apps === 1 ? "" : "s"}, ${l.length - apps} inquir${l.length - apps === 1 ? "y" : "ies"}`
+      : "No new applications or inquiries in 24 hrs");
+  }
+  if (vac) {
+    const fr = vac.list.filter((v) => v.status === "for_rent").length;
+    const up = vac.list.filter((v) => v.status === "upcoming").length;
+    lines.push(`Homes: ${fr} for rent, ${up} on the way`);
+  }
+  lines.push("Names and details in the email.");
+  return lines.join("\n");
+}
+
 export function activeRecipients(all: Recipient[], day: string): Recipient[] {
   return all.filter((r) =>
     r.email && r.email.includes("@")
@@ -475,7 +567,10 @@ export function render(
       lines.push(`Not counted: ${usd(r.notYetDue.total)} of rent already posted that is not due yet (${r.notYetDue.tenants} tenant${r.notYetDue.tenants === 1 ? "" : "s"}).`);
     }
     textAging(current);
-    if (current.length) { lines.push(""); textRows(current); }
+    for (const g of byEntity(current)) {
+      lines.push("", `${g.label.toUpperCase()} (${g.list.length}, ${usd(sum(g.list))})`);
+      textRows(g.list);
+    }
   }
 
   if (leads) {
@@ -511,8 +606,11 @@ export function render(
   }
   if (!failNote && former.length) {
     lines.push("", "", "PAST TENANTS -- MOVED OUT, COLLECTIONS", "");
-    lines.push(`${former.length} past tenant${former.length === 1 ? "" : "s"} owe ${usd(pastTotal)}.`, "");
-    textRows(former);
+    lines.push(`${former.length} past tenant${former.length === 1 ? "" : "s"} owe ${usd(pastTotal)}.`);
+    for (const g of byEntity(former)) {
+      lines.push("", `${g.label.toUpperCase()} (${g.list.length}, ${usd(sum(g.list))})`);
+      textRows(g.list);
+    }
   }
   lines.push("", "Balances are Rent Manager's, read at the time this was sent. For rent and upcoming are what the office has marked on the Properties page.");
 
@@ -553,6 +651,22 @@ export function render(
       }).join("") + `</tr></table>`
     : "";
 
+  /* One row of the three books, then a table per book. Every entity is
+     shown in the row even at zero, because "Musgrove owes nothing" is an
+     answer and a missing box is not. */
+  const entityRow = (list: Debtor[], colour: string) =>
+    `<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;table-layout:fixed;width:100%;max-width:640px;margin:8px 0 12px"><tr>`
+    + ENTITIES.map((e) => {
+      const l = list.filter((d) => d.entity === e);
+      return `<td style="padding:8px 10px;border:1px solid #e3e8ef;vertical-align:top">`
+        + `<div style="font-size:12px;color:#6b7280">${e}</div>`
+        + `<div style="font-weight:700;color:${l.length ? colour : "#1d7a46"};font-variant-numeric:tabular-nums">${usd(Math.round(sum(l))).replace(/\.00$/, "")}</div>`
+        + `<div style="font-size:12px;color:#6b7280">${l.length} tenant${l.length === 1 ? "" : "s"}</div></td>`;
+    }).join("") + `</tr></table>`;
+  const groupTables = (list: Debtor[], call = false) => byEntity(list).map((g) =>
+    `<h3 style="margin:18px 0 4px;font-size:15px">${esc(g.label)} · ${g.list.length} · ${usd(sum(g.list))}</h3>`
+    + table(g.list, call)).join("");
+
   const currentHtml = h2("Current tenants · in our homes")
     + (failNote
     ? banner(failNote, "Could not be produced.")
@@ -562,14 +676,16 @@ export function render(
         : `<p style="font-size:18px">No current tenant owes anything.</p><p style="color:#6b7280">${r.tenantsRead} tenant records were read from Rent Manager.</p>`)
       + (r.notYetDue && r.notYetDue.total >= 1
         ? `<p style="margin:2px 0 8px;font-size:13px;color:#6b7280">Not counted: ${usd(r.notYetDue.total)} of rent already posted that is not due yet (${r.notYetDue.tenants} tenant${r.notYetDue.tenants === 1 ? "" : "s"}).</p>` : "")
+      + (current.length ? entityRow(current, "#b91c1c") : "")
       + buckets(current)
-      + table(current, true));
+      + groupTables(current, true));
 
   /* Last, and quieter: a collections file, not this morning's rent. */
   const pastHtml = failNote || !former.length ? ""
     : `<h2 style="margin:36px 0 6px;font-size:17px;color:#4b5563;border-top:2px solid #e8ecf2;border-bottom:1px solid #e8ecf2;padding:14px 0 6px">Past tenants · moved out</h2>`
       + `<p style="margin:6px 0 10px;color:#4b5563">${former.length} past tenant${former.length === 1 ? "" : "s"} owe <b>${usd(pastTotal)}</b>. Collections, kept apart from the rent above.</p>`
-      + table(former);
+      + entityRow(former, "#4b5563")
+      + groupTables(former);
 
   const forRentHtml = `<h3 style="margin:18px 0 6px;font-size:15px">For rent now · ${forRent.length}</h3>`
     + (!forRent.length ? `<p>${muted("Nothing is marked for rent.")}</p>`
