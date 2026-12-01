@@ -40,7 +40,7 @@ export default function AppHeader(
      -- the clock, the timesheets and Friday pay -- under Crew. The heading
      itself still goes somewhere, to the first page under it. */
   const all: Item[] = isClockOnly(role)
-    ? [{ href: "/clock", label: "On the clock" }]
+    ? [{ href: "/clock", label: "On the clock" }, { href: "/projects", label: "Projects" }]
     : [
         { href: "/home", label: "Home" },
         { href: "/", label: "Messages" },
@@ -53,6 +53,7 @@ export default function AppHeader(
 
            Next to Messages, because that is where tickets come from. */
         { href: "/jobs", label: "Jobs" },
+        { href: "/projects", label: "Projects" },
         { href: "/properties", label: "Properties" },
         { href: "/leasing", label: "Leasing" },
         { href: "/owners", label: "Investors", under: [
