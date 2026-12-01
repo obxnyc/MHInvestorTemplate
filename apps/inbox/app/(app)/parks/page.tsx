@@ -6,6 +6,7 @@ import ParkLeads from "@/components/ParkLeads";
 import BrokerBoard from "@/components/BrokerBoard";
 import BuyBoxes from "@/components/BuyBoxes";
 import SpottedBoard from "@/components/SpottedBoard";
+import ListingsBoard from "@/components/ListingsBoard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,16 +17,17 @@ export default async function Parks({ searchParams }: { searchParams: Promise<{ 
   const me = await requireStaff();
   if (!me || !isDesk(me.role)) redirect("/home");
   const t = (await searchParams).tab;
-  const tab = t === "brokers" || t === "buy" || t === "spotted" ? t : "owners";
+  const tab = t === "brokers" || t === "buy" || t === "spotted" || t === "listings" ? t : "owners";
   return (
     <div className="pk-page">
       <nav className="pk-tabs" aria-label="Acquisitions">
+        <Link href="/parks?tab=listings" className={tab === "listings" ? "on" : ""} aria-current={tab === "listings" ? "page" : undefined}>Listings</Link>
         <Link href="/parks" className={tab === "owners" ? "on" : ""} aria-current={tab === "owners" ? "page" : undefined}>Park owners</Link>
         <Link href="/parks?tab=brokers" className={tab === "brokers" ? "on" : ""} aria-current={tab === "brokers" ? "page" : undefined}>Brokers &amp; agents</Link>
         <Link href="/parks?tab=spotted" className={tab === "spotted" ? "on" : ""} aria-current={tab === "spotted" ? "page" : undefined}>Spotted</Link>
         <Link href="/parks?tab=buy" className={tab === "buy" ? "on" : ""} aria-current={tab === "buy" ? "page" : undefined}>Buy boxes</Link>
       </nav>
-      {tab === "brokers" ? <BrokerBoard /> : tab === "buy" ? <BuyBoxes /> : tab === "spotted" ? <SpottedBoard /> : <ParkLeads />}
+      {tab === "listings" ? <ListingsBoard /> : tab === "brokers" ? <BrokerBoard /> : tab === "buy" ? <BuyBoxes /> : tab === "spotted" ? <SpottedBoard /> : <ParkLeads />}
     </div>
   );
 }

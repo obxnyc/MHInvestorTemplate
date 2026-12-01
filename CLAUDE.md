@@ -2073,3 +2073,36 @@ rule taken out (run with `node --experimental-strip-types`).
 Not verified from here: the real NC OneMap reply to a point query (this
 machine cannot reach it; the deployment can), and uploads to the real
 storage bucket. The first real sighting settles both.
+
+### Listing alerts
+
+https://app.larabeehomesllc.com/parks?tab=listings -- 076. Saved searches on
+Crexi, LoopNet, Zillow, Realtor.com, MobileHomeParkStore and the rest email
+one Gmail inbox; a **Google Apps Script in that inbox** (the setup card copies
+it with the key written in -- admins only, `listings_inbound_key()`) posts
+each new alert to `/api/listings/inbound` every five minutes and labels it
+`deal-alerts-done` only when the app took it. Not the Postmark forward: that
+path has never carried an email.
+
+The model (`lib/listing-reader.ts`, `claude-opus-5-5`, effort low, structured
+output) only READS: what each listing states, null for anything it does not,
+and whether its town is inside each buy box's area (words). **Every number is
+decided by code** (`matchBoxes`), and **a number the listing did not give is
+unknown, never zero** -- it still matches, and the text says "price not
+listed". A cap-only fixture cannot see that fault (0 passes a cap), so
+`listings-check.mjs` also uses a price floor; three faults were put back in
+turn and each fails by name. Run it with
+`node --experimental-strip-types --no-warnings`; it registers a resolve hook
+because Node's own TypeScript loader needs ".ts" on relative imports.
+
+Every alert email is in `listing_emails` with what happened to it (read /
+none / failed / refused), shown on the setup card, and the tab says when 3+
+of the last 5 failed -- "nothing came in" and "the reader broke" must not be
+the same blank screen. A listing is one row per canonical URL (tracking
+stripped, ids in the query kept). Texts go only for NEW listings that fit,
+claimed (`alerted_at`) before sending, to `acquisition_settings.alert_phones`
+via Twilio. No email is sent: the original alert is already in Gmail, and
+the no-email-on-his-behalf rule stands. Pasted listings are kept, not texted.
+
+A status word is still not a class name: `none` picked up the global
+`.none` rule (line ~380) and indented the email ledger. Prefix them.

@@ -458,7 +458,18 @@ const TABLES = {
       ],
       broker_listings: [{ id: 1, broker_id: "b0000000-0000-4000-8000-000000000001", title: "Cypress Run MHP", location: "Burgaw, NC", price: 2400000, lots: 64, url: null, source: "typed", seen_at: "2026-10-01T00:00:00Z" }],
       broker_touches: [{ id: 1, broker_id: "b0000000-0000-4000-8000-000000000001", kind: "email", body: "Asked to be on the buyer list.", at: "2026-11-05T15:00:00Z", by: DESK }],
-      acquisition_settings: [{ id: true, pitch: null, pitch_residential: null, signature: "Cade Larabee\nLarabee Homes LLC", mailing_address: null }],
+      acquisition_settings: [{ id: true, pitch: null, pitch_residential: null, signature: "Cade Larabee\nLarabee Homes LLC", mailing_address: null, alert_phones: ["+19195550142"], alerts_on: true }],
+      /* Listing alerts (076). Made-up listings: one that fits with every
+         number, one that fits with the price left out, one that does not. */
+      listings: [
+        { id: "f0000000-0000-4000-8000-000000000001", url: "https://crexi.com/properties/900001/cypress-run", source: "crexi", title: "Cypress Run Mobile Home Park", asset_class: "mhp", price: 1850000, units: 52, acres: 14.2, address: "410 Cypress Run Rd", city: "Burgaw", state: "NC", occupancy: 81, summary: "52-pad community on public water and sewer, 9 park-owned homes.", broker_name: "Jordan Pike", broker_firm: "Coastal Plain Commercial", matched_boxes: ["d0000000-0000-4000-8000-000000000001"], match_note: "fits on every number given", status: "new", alerted_at: "2026-12-01T13:05:00Z", alert_detail: "texted 1 of 1", times_seen: 1, first_seen: "2026-12-01T13:04:00Z", last_seen: "2026-12-01T13:04:00Z" },
+        { id: "f0000000-0000-4000-8000-000000000002", url: "https://mobilehomeparkstore.com/mobile-home-parks/5551", source: "mhpstore", title: "Mill Creek MHP - 30 lots", asset_class: "mhp", price: null, units: 30, acres: null, address: null, city: "Kinston", state: "NC", occupancy: null, summary: "Owner retiring, septic, needs work.", broker_name: null, broker_firm: null, matched_boxes: ["d0000000-0000-4000-8000-000000000001"], match_note: "not given: price, price per lot", status: "watching", alerted_at: "2026-11-30T20:00:00Z", alert_detail: "texted 1 of 1", times_seen: 2, first_seen: "2026-11-30T19:58:00Z", last_seen: "2026-12-01T09:00:00Z" },
+        { id: "f0000000-0000-4000-8000-000000000003", url: "https://loopnet.com/Listing/77777", source: "loopnet", title: "Strip center, 6 bays", asset_class: "commercial", price: 2400000, units: 6, acres: 2, address: null, city: "Raleigh", state: "NC", occupancy: 100, summary: null, broker_name: null, broker_firm: null, matched_boxes: [], match_note: null, status: "new", alerted_at: null, alert_detail: null, times_seen: 1, first_seen: "2026-11-30T15:00:00Z", last_seen: "2026-11-30T15:00:00Z" },
+      ],
+      listing_emails: [
+        { id: "g1", from_addr: "Crexi <alerts@crexi.com>", subject: "3 new properties match your search: NC Mobile Home Parks", received_at: "2026-12-01T13:03:00Z", status: "read", detail: null, listings: 3, matched: 1, created_at: "2026-12-01T13:04:00Z" },
+        { id: "g2", from_addr: "LoopNet <noreply@loopnet.com>", subject: "Your weekly LoopNet digest", received_at: "2026-11-30T15:00:00Z", status: "none", detail: "not a listing alert", listings: 0, matched: 0, created_at: "2026-11-30T15:00:00Z" },
+      ],
       broker_blasts: [{ id: "c0000000-0000-4000-8000-000000000001", subject: "Anything on your radar? Still buying mobile home parks", via: "gmail", recipients: 3, sent: 3, failed: 0, created_at: "2026-10-15T15:00:00Z", audience: {} }],
       broker_blast_recipients: [],
       scout_spots: [

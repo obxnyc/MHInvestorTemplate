@@ -3957,8 +3957,9 @@ button.edrow.dbo:hover{background:var(--sunk)}
 
 /* Acquisitions: the two tabs, and the broker board on the park-leads frame. */
 .pk-page{flex:1;min-height:0;display:flex;flex-direction:column}
-.pk-tabs{display:flex;gap:.2rem;padding:.8rem 1.1rem 0;border-bottom:1px solid var(--hair)}
-.pk-tabs a{padding:.5rem .8rem;color:var(--muted);font-weight:600;font-size:.9rem;text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px}
+.pk-tabs{display:flex;gap:.2rem;padding:.8rem 1.1rem 0;border-bottom:1px solid var(--hair);overflow-x:auto;scrollbar-width:none}
+.pk-tabs::-webkit-scrollbar{display:none}
+.pk-tabs a{white-space:nowrap;flex:none;padding:.5rem .8rem;color:var(--muted);font-weight:600;font-size:.9rem;text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px}
 .pk-tabs a.on{color:var(--ink);border-bottom-color:var(--accent)}
 .pk-big{align-self:center;padding:.5rem 1rem;font-size:.88rem}
 .bk-body{grid-template-columns:minmax(0,1fr) minmax(0,25rem)}
@@ -4086,3 +4087,38 @@ button.edrow.dbo:hover{background:var(--sunk)}
 .sp-note{margin:0;font-size:.88rem;color:var(--ink-2);font-style:italic}
 .sp-links{display:flex;gap:.9rem;margin:.45rem 0 0;font-size:.82rem}
 .sp-links a{color:var(--accent);font-weight:600}
+
+/* Listings: the alert feed. */
+.li-shell{overflow-y:auto;padding-bottom:1.2rem}
+.li-stat{flex-wrap:wrap}
+.li-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.6rem;max-width:60rem}
+.li-card{border:1px solid var(--hair);border-radius:12px;background:var(--card);padding:.8rem .95rem;display:flex;flex-direction:column;gap:.45rem}
+.li-card.fit{border-color:var(--tn);box-shadow:inset 3px 0 0 var(--tn)}
+.li-card.passed{opacity:.55}
+.li-top{display:flex;gap:.8rem;align-items:flex-start}
+.li-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:.1rem}
+.li-title{font-weight:700;font-size:1rem;color:var(--ink);text-decoration:none}
+.li-title:hover{color:var(--accent)}
+.li-where{font-size:.85rem;color:var(--ink-2)}
+.li-src{flex:none;text-align:right;font-size:.78rem;font-weight:700;color:var(--ink-2)}
+.li-nums{display:flex;flex-wrap:wrap;gap:.3rem 1rem;font-size:.86rem;color:var(--ink-2)}
+.li-nums b{color:var(--ink);font-variant-numeric:tabular-nums}
+.li-sum{margin:0;font-size:.85rem;color:var(--ink-2)}
+.li-fit{margin:0;font-size:.82rem;font-weight:600;color:var(--tn-ink);background:var(--tn-soft);border-radius:8px;padding:.35rem .55rem}
+.li-broker{margin:0}
+.li-acts{display:flex;gap:.35rem;flex-wrap:wrap}
+.li-acts button{border:1px solid var(--hair);background:var(--card);color:var(--ink-2);font:inherit;font-size:.78rem;font-weight:600;padding:.3rem .65rem;border-radius:999px;cursor:pointer}
+.li-acts button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-on)}
+.li-p{margin:0;font-size:.88rem;color:var(--ink-2)}
+.li-steps{margin:0;padding-left:1.1rem;display:flex;flex-direction:column;gap:.45rem;font-size:.88rem;color:var(--ink-2)}
+.li-steps a{color:var(--accent);font-weight:600}
+.li-ledger{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.4rem;font-size:.84rem}
+.li-ledger li{display:flex;gap:.5rem;align-items:flex-start}
+.li-ledger li>span:last-child{display:flex;flex-direction:column;min-width:0}
+.li-dot{flex:none;width:.55rem;height:.55rem;border-radius:50%;margin-top:.35rem;background:var(--faint)}
+/* Prefixed: a bare status word as a class name ("none") picked up another
+   screen's rule and indented the row -- the fourth time a state name has
+   been borrowed in this stylesheet. */
+.li-ledger li.li-e-read .li-dot{background:var(--tn)}
+.li-ledger li.li-e-failed .li-dot,.li-ledger li.li-e-refused .li-dot{background:var(--crit)}
+@media (max-width:640px){.li-top{flex-direction:column}.li-src{text-align:left}}
