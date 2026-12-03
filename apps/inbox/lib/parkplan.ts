@@ -181,7 +181,9 @@ export type Plan = {
    * Undefined on a park whose line predates this, where the honest
    * answer is that nobody recorded which it was.
    */
-  fenceFrom?: "county" | "hand";
+  /** "kept": the line this park's map was already showing, saved exactly as
+   *  it was so nothing automatic can change it again (owner, 3 Dec 2026). */
+  fenceFrom?: "county" | "hand" | "kept";
   /**
    * The owner has said this layout is right. The server refuses every
    * change to where homes sit until it is unlocked, and the screen puts

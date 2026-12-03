@@ -85,7 +85,7 @@ const route = readFileSync(join(here, "..", "app/api/properties/[id]/plan/route.
   .replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 const block = route.slice(route.indexOf("const countyRing"), route.indexOf("return NextResponse.json({\n    property"));
 t("a drawn line is never replaced by the county's", () =>
-  /const drawn = [^;]*fence[^;]*length > 3/.test(block) && /else if \(!drawn\)/.test(block));
+  /const drawn = [^;]*fence[^;]*length > 3/.test(block) && /else if \(!drawn(\)| && !homes\.length\))/.test(block));
 t("a stored parcel that does not hold the homes is not used", () =>
   /return holdsHomes\(ringOf\(row\.parcel_geojson\), homes\)/.test(route));
 t("and one looked up is neither used nor kept", () => {
