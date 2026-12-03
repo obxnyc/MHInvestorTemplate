@@ -64,12 +64,35 @@ t("the same number with zeros in front is", () =>
 t("a county that publishes no address is taken at its pin", () =>
   P.sameHouse({ attributes: { siteadd: "" } }, "112 Mullen Ct"));
 
+// --- a parcel is only the park's line if the homes are on it ---
+// Cross Creek, 3 December 2026: the address matched the corner lot at the
+// entrance, and the park was drawn outside its own line. The real parcels,
+// in the shape they actually have: a small lot at one corner, and the land
+// the homes stand on beside it.
+const corner = [[-78.9193, 35.0922], [-78.9186, 35.0922], [-78.9186, 35.0928], [-78.9193, 35.0928], [-78.9193, 35.0922]];
+const land = [[-78.9199, 35.0904], [-78.9171, 35.0904], [-78.9171, 35.0929], [-78.9199, 35.0929], [-78.9199, 35.0904]];
+const homes = Array.from({ length: 20 }, (_, i) => [-78.9195 + (i % 5) * 0.0005, 35.0907 + Math.floor(i / 5) * 0.0005]);
+t("the corner lot the address matches is not the park's line", () => !P.holdsHomes(corner, homes));
+t("the land the homes stand on is", () => P.holdsHomes(land, homes));
+t("a park with no homes yet takes the county's line", () => P.holdsHomes(corner, []));
+t("a few homes over the edge do not cost the park its line", () => {
+  const spill = [...homes, ...Array.from({ length: 5 }, (_, i) => [-78.9165, 35.0907 + i * 0.0003])];
+  return P.holdsHomes(land, spill);
+});
+
 // --- the rule in the route: county is the default, a drawn line wins ---
 const route = readFileSync(join(here, "..", "app/api/properties/[id]/plan/route.ts"), "utf8")
   .replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 const block = route.slice(route.indexOf("const countyRing"), route.indexOf("return NextResponse.json({\n    property"));
 t("a drawn line is never replaced by the county's", () =>
   /const drawn = [^;]*fence[^;]*length > 3/.test(block) && /else if \(!drawn\)/.test(block));
+t("a stored parcel that does not hold the homes is not used", () =>
+  /return holdsHomes\(ringOf\(row\.parcel_geojson\), homes\)/.test(route));
+t("and one looked up is neither used nor kept", () => {
+  const i = route.indexOf("const found = await lookup(");
+  const guard = route.indexOf("!holdsHomes(ringOf(found), homes)", i);
+  return i > 0 && guard > i && guard < route.indexOf(".update({", i);
+});
 t("the county's line is only filled in, never saved over a plan", () =>
   !/\.update\(\{\s*plan/.test(block));
 

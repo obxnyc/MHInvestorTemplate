@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { supabaseServer, requireStaff } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { layRow, clamp, angleOf } from "@/lib/park";
-import { lookup, ringOf, middle, metres, refOf, nearbyOnStreet, type ParcelFeature } from "@/lib/parcel";
+import { lookup, ringOf, middle, metres, refOf, nearbyOnStreet, holdsHomes, type ParcelFeature } from "@/lib/parcel";
+import { layOut, type Plan } from "@/lib/parkplan";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -137,8 +138,15 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   // on this screen is an override and wins. So a property with no plan
   // of its own still opens on its own land, inside its own line, instead
   // of on a form asking for a parcel viewer's address bar.
-  const county = await countyLine(id);
   let plan = (property.plan ?? null) as Record<string, unknown> | null;
+  // Where the homes are, so a county parcel that does not hold them -- a
+  // corner lot that happens to carry the park's street address -- is never
+  // taken for the park's line.
+  const homes: [number, number][] = Array.isArray(plan?.rows) && (plan!.rows as unknown[]).length
+    ? (() => { try { return layOut(plan as unknown as Plan).map((h) => [h.lng, h.lat] as [number, number]); }
+               catch { return []; } })()
+    : [];
+  const county = await countyLine(id, homes);
   const countyRing = ringOf(county?.parcel);
   if (countyRing.length) {
     const drawn = Array.isArray(plan?.fence) && (plan!.fence as unknown[]).length > 3;
@@ -544,7 +552,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
  * not from a development machine; a failed lookup costs nothing but a
  * line that is not drawn yet, and the next opening tries again.
  */
-async function countyLine(id: string): Promise<{
+async function countyLine(id: string, homes: [number, number][]): Promise<{
   parcel: ParcelFeature | null; ref: string | null; address: string | null;
 } | null> {
   const db = supabaseAdmin();
@@ -557,13 +565,18 @@ async function countyLine(id: string): Promise<{
   };
   const address = row.address?.replace(/,\s*Lot\s*#.*$/i, "") ?? null;
   if (row.parcel_geojson) {
-    return { parcel: row.parcel_geojson, ref: row.parcel_ref, address };
+    // Kept on file, but not used as this park's line if its homes are not
+    // on it: the parcel answers "what does the address match", which is a
+    // narrower question than "where is the park".
+    return holdsHomes(ringOf(row.parcel_geojson), homes)
+      ? { parcel: row.parcel_geojson, ref: row.parcel_ref, address }
+      : { parcel: null, ref: null, address };
   }
   if (!address) return { parcel: null, ref: null, address };
   const pin = row.lat != null && row.lng != null
     ? [Number(row.lng), Number(row.lat)] as [number, number] : null;
   const found = await lookup(address, pin);
-  if (!found) return { parcel: null, ref: null, address };
+  if (!found || !holdsHomes(ringOf(found), homes)) return { parcel: null, ref: null, address };
   const ref = refOf(found);
   await db.from("properties").update({
     parcel_geojson: found, parcel_ref: ref, parcel_at: new Date().toISOString(),
