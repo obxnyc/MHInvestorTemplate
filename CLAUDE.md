@@ -2234,3 +2234,21 @@ He asked once and she was still in the next morning's email because the
 reply offered him a choice instead of doing it -- when the owner says what
 a thing is for, act on what that means rather than asking him to say it
 twice.
+
+### A park's address is not always the park's land
+
+3 December 2026: Cross Creek's map showed its line round a corner lot, with
+every home outside it. The 17 November bulk match took "1800 Pamalee Dr" to
+parcel 0428-48-2640 -- a lot at the entrance -- while the homes stand on the
+unaddressed parcel behind it, 0428-48-3390 (both TWB Real Estate LLC). Cross
+Creek had no drawn line, so the county "default" won. The homes never moved.
+
+`holdsHomes` in `lib/parcel.ts` is the rule now: a county parcel is a park's
+default line only when at least 60% of its homes are inside it, checked on
+the stored parcel and before a fresh lookup is kept. A park with no homes yet
+still takes the county's line. The wrong parcel was cleared from Cross Creek
+and from the separate "1800 Pamalee Dr" record.
+
+Also: **Cumberland County's `gisacres` in NC OneMap are wrong by orders of
+magnitude** (0.00001 for a house lot), so acreage from that county means
+nothing; the outlines are right.

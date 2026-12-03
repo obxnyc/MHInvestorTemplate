@@ -343,3 +343,28 @@ export async function byParcelNumber(county: string, parno: string, ms = 10000):
     clearTimeout(t);
   }
 }
+
+/**
+ * Whether a parcel is the land the homes stand on.
+ *
+ * Cross Creek's address, 1800 Pamalee Dr, is a corner lot at the park's
+ * entrance; the homes are on the unaddressed parcel behind it. Matched by
+ * address, the corner lot became the park's property line and the whole
+ * park was drawn outside its own deed. So a county parcel is only a park's
+ * default line when most of its homes are inside it -- and a park with no
+ * homes yet has nothing to contradict the county with.
+ */
+export function holdsHomes(ring: number[][], homes: [number, number][], share = 0.6): boolean {
+  if (!homes.length) return true;
+  if (ring.length < 4) return false;
+  const inside = (p: [number, number]) => {
+    let hit = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i], [xj, yj] = ring[j];
+      if ((yi > p[1]) !== (yj > p[1])
+          && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) hit = !hit;
+    }
+    return hit;
+  };
+  return homes.filter(inside).length >= Math.ceil(homes.length * share);
+}
