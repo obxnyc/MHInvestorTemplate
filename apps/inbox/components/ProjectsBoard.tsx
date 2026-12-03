@@ -25,6 +25,7 @@ export default function ProjectsBoard({ desk }: { desk: boolean }) {
   const [failed, setFailed] = useState<string | null>(null);
   const [closed, setClosed] = useState(false);
   const [making, setMaking] = useState(false);
+  const [crews, setCrews] = useState<string[]>([]);
 
   const load = useCallback(async () => {
     setFailed(null);
@@ -33,6 +34,7 @@ export default function ProjectsBoard({ desk }: { desk: boolean }) {
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error ?? `status ${r.status}`);
       setRows(j.projects);
+      setCrews(j.crews ?? []);
     } catch (e) {
       setFailed(e instanceof Error ? e.message : String(e));
     }
@@ -56,7 +58,7 @@ export default function ProjectsBoard({ desk }: { desk: boolean }) {
         {desk ? <button type="button" className="btn pri pjnew" onClick={() => setMaking(true)}>{p(lang, "newProject")}</button> : null}
       </div>
 
-      {making ? <NewProject onDone={(id) => { setMaking(false); if (id) location.href = `/projects/${id}`; }} /> : null}
+      {making ? <NewProject crews={crews} onDone={(id) => { setMaking(false); if (id) location.href = `/projects/${id}`; }} /> : null}
 
       {failed ? (
         <div className="pjalert" role="alert">{p(lang, "couldNotLoad")} ({failed}) <button type="button" className="btn" onClick={load}>{p(lang, "tryAgain")}</button></div>
@@ -100,14 +102,16 @@ export default function ProjectsBoard({ desk }: { desk: boolean }) {
 type Place = { id: string; name: string | null; address: string | null };
 type Home = { id: string; label: string | null; property_id: string };
 
-function NewProject({ onDone }: { onDone: (id: string | null) => void }) {
+const OTHER = "__other__";
+
+function NewProject({ crews, onDone }: { crews: string[]; onDone: (id: string | null) => void }) {
   const [places, setPlaces] = useState<Place[]>([]);
   const [homes, setHomes] = useState<Home[]>([]);
   const [propertyId, setPropertyId] = useState("");
   const [unitId, setUnitId] = useState("");
   const [template, setTemplate] = useState(TEMPLATES[0].id);
   const [crew, setCrew] = useState("");
-  const [budget, setBudget] = useState("");
+  const [otherCrew, setOtherCrew] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -129,7 +133,7 @@ function NewProject({ onDone }: { onDone: (id: string | null) => void }) {
     try {
       const r = await fetch("/api/projects", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ propertyId, unitId: unitId || null, template, crew, budgetDollars: budget }),
+        body: JSON.stringify({ propertyId, unitId: unitId || null, template, crew: crew === OTHER ? otherCrew : crew }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error ?? `status ${r.status}`);
@@ -162,15 +166,21 @@ function NewProject({ onDone }: { onDone: (id: string | null) => void }) {
         </select>
       </label>
       <label htmlFor="pj-crew">Crew
-        <input id="pj-crew" value={crew} onChange={(e) => setCrew(e.target.value)} placeholder="Jose's crew" />
+        <select id="pj-crew" value={crew} onChange={(e) => setCrew(e.target.value)}>
+          <option value="">Not decided yet</option>
+          {crews.map((c) => <option key={c} value={c}>{c}</option>)}
+          <option value={OTHER}>Other…</option>
+        </select>
       </label>
-      <label htmlFor="pj-budget">Budget ($)
-        <input id="pj-budget" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="6500" />
-      </label>
+      {crew === OTHER ? (
+        <label htmlFor="pj-crew-other">Crew name
+          <input id="pj-crew-other" value={otherCrew} onChange={(e) => setOtherCrew(e.target.value)} placeholder="Luis's crew" />
+        </label>
+      ) : null}
       {error ? <p className="pjalert" role="alert">{error}</p> : null}
       <div className="pjformbtns">
         <button type="button" className="btn" onClick={() => onDone(null)} disabled={busy}>Cancel</button>
-        <button type="button" className="btn pri" onClick={create} disabled={busy || !propertyId}>
+        <button type="button" className="btn pri" onClick={create} disabled={busy || !propertyId || (crew === OTHER && !otherCrew.trim())}>
           {busy ? "Starting…" : "Start project"}
         </button>
       </div>

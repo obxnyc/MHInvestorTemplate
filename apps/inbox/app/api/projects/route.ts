@@ -41,7 +41,8 @@ export async function GET(req: Request) {
       oldestNoteAt: waiting.map((n) => n.created_at).sort()[0] ?? null,
     };
   });
-  return NextResponse.json({ projects: out });
+  const { data: settings } = await db.from("project_settings").select("crews").maybeSingle();
+  return NextResponse.json({ projects: out, crews: (settings?.crews as string[] | null) ?? [] });
 }
 
 /** Start a project from a template. The desk's job. */
@@ -71,10 +72,18 @@ export async function POST(req: Request) {
     unitLabel = unit.label;
   }
 
-  const budget = body.budgetDollars === undefined || body.budgetDollars === "" || body.budgetDollars === null
-    ? null : Math.round(Number(body.budgetDollars) * 100);
-  if (budget !== null && (!Number.isFinite(budget) || budget < 0)) {
-    return NextResponse.json({ error: "That budget is not an amount." }, { status: 400 });
+  /* THE CREW IS PICKED FROM A LIST, AND "OTHER" JOINS THE LIST.
+     A name typed once is remembered, so the second project for that crew is
+     a pick rather than a retype -- and a retype is how one crew becomes
+     "Danas crew" and "Dana's Crew" in the spend figures. The budget is not
+     asked here: it is set once the walk-through says what the job is. */
+  const crew = String(body.crew ?? "").trim().slice(0, 80) || null;
+  if (crew) {
+    const { data: settings } = await db.from("project_settings").select("crews").maybeSingle();
+    const crews = (settings?.crews as string[] | null) ?? [];
+    if (!crews.some((c) => c.toLowerCase() === crew.toLowerCase())) {
+      await db.from("project_settings").update({ crews: [...crews, crew] }).eq("id", true);
+    }
   }
 
   const title = String(body.title ?? "").trim()
@@ -86,8 +95,7 @@ export async function POST(req: Request) {
     type: template.type,
     template: template.id,
     title,
-    crew: String(body.crew ?? "").trim() || null,
-    budget_cents: budget,
+    crew,
     key_location: String(body.keyLocation ?? "").trim() || "In the mailbox",
     created_by: me.id,
   }).select("id, code").single();
