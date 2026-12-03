@@ -145,6 +145,14 @@ export default function ParkScreen({ propertyId }: { propertyId: string }) {
   /** What the tiles carried: buildings, named streets, a boundary. Null
    *  on a basemap that has nothing here, which is most rural counties. */
   const [harvested, setHarvested] = useState<RealPark | null>(null);
+  /** Set only by the three things that are somebody choosing a new
+   *  property line -- saving a drawn boundary, Use the county line, and
+   *  taking it from the county -- and sent with the next write. Nothing
+   *  else may change a saved line. */
+  const lineIntent = useRef(false);
+  /** The plan exactly as the server last gave it, before anything on this
+   *  screen fitted or re-centred it for drawing. */
+  const loadedPlan = useRef<Plan | null>(null);
   const [taps, setTaps] = useState<Tap[]>([]);
   const [asking, setAsking] = useState(true);
   const [copied, setCopied] = useState(false);
@@ -306,13 +314,17 @@ export default function ParkScreen({ propertyId }: { propertyId: string }) {
   const writePlan = useCallback(async (next: Plan, leaving = false) => {
     unsaved.current = null;
     if (!leaving) setKept("saving");
+    // The server keeps a saved property line whatever a write carries,
+    // unless the write says somebody chose to change it (owner, 3 Dec 2026).
+    const lineChange = lineIntent.current;
     const res = await fetch(`/api/properties/${propertyId}/plan`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "plan", plan: next }),
+      body: JSON.stringify({ action: "plan", plan: next, lineChange }),
       // So a write started as the tab closes is still sent.
       keepalive: leaving,
     }).catch(() => null);
     if (!leaving) setKept(res?.ok ? "saved" : "failed");
+    if (res?.ok && lineChange) lineIntent.current = false;
     return Boolean(res?.ok);
   }, [propertyId]);
 
@@ -512,6 +524,7 @@ export default function ParkScreen({ propertyId }: { propertyId: string }) {
     if (has && mine) {
       setPlan(mine);
       planNow.current = mine;
+      loadedPlan.current = mine;
       // Overwrite the browser's copy with what is on file, so a stale
       // centre cannot come back the next time this page opens.
       try {
@@ -735,6 +748,40 @@ export default function ParkScreen({ propertyId }: { propertyId: string }) {
    * depends any more on whether a basemap happened to have the park.
    */
   const real = harvested ?? asPlanned;
+
+  /* THE LINE THE OWNER IS LOOKING AT IS THE LINE.
+   *
+   * Cross Creek never had a saved property line: this screen worked one out
+   * round the homes every time it opened, and on 17 November a county parcel
+   * that happened to carry the park's address took its place. Nothing the
+   * owner did changed it. So a park showing a line that is not saved has
+   * that line saved, once, exactly as drawn -- and from then on the server
+   * keeps it until somebody chooses a new one (owner, 3 December 2026).
+   *
+   * Waits for the map to hand over the park, or ten seconds, so what is
+   * kept is the line that is on screen and not the rougher one drawn while
+   * the tiles were still loading. Saves the plan as the SERVER gave it plus
+   * the line, never the plan as this screen fitted it for drawing. */
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setWaited(true), 10000);
+    return () => clearTimeout(t);
+  }, [propertyId]);
+  const keptOnce = useRef(false);
+  useEffect(() => {
+    const base = loadedPlan.current;
+    const line = real?.boundary;
+    if (keptOnce.current || described !== true || !own.current) return;
+    if (!base || base.locked || !base.rows?.length || base.fence?.length) return;
+    if (!line || line.length < 4 || (!harvested && !waited)) return;
+    keptOnce.current = true;
+    const next: Plan = { ...base, fence: line, fenceFrom: "kept" };
+    void writePlan(next).then((ok) => {
+      if (!ok) { keptOnce.current = false; return; }
+      loadedPlan.current = next;
+      setPlan((was) => ({ ...was, fence: line, fenceFrom: "kept" }));
+    });
+  }, [real, harvested, waited, described, writePlan]);
 
   /** The park as drawn, with the corrections applied. */
   const shown = useMemo<RealPark | null>(() => {
@@ -1414,6 +1461,7 @@ export default function ParkScreen({ propertyId }: { propertyId: string }) {
                       if (!confirm("Replace the line drawn here with the county's"
                         + " property line? The homes do not move, and the drawn"
                         + " line is kept in the layout's history.")) return;
+                      lineIntent.current = true;
                       remember({ ...plan, fence: county, fenceFrom: "county" });
                     }}>
               Use the county line
@@ -1647,6 +1695,7 @@ export default function ParkScreen({ propertyId }: { propertyId: string }) {
             </button>
             <button type="button" className="btn pri" disabled={corners.length < 3}
                     onClick={() => {
+                      lineIntent.current = true;
                       remember({
                         ...plan, fence: asRing(corners),
                         fenceFrom: "hand" as const,
@@ -1809,6 +1858,7 @@ export default function ParkScreen({ propertyId }: { propertyId: string }) {
                     ...plan, fence: ring, pin, centre,
                     fenceFrom: "county" as const,
                   };
+                  lineIntent.current = true;
                   remember(fitInside(moved, ring));
                 }} />
       )}
@@ -2642,7 +2692,7 @@ function Parcel(
     where: string;
     /** Where the line on screen came from: the county, somebody's hand,
      *  a park that predates the question, or nothing drawn at all. */
-    has: "county" | "hand" | "unsaid" | null;
+    has: "county" | "hand" | "kept" | "unsaid" | null;
     onGot: (ring: number[][], centre: [number, number], pin: string) => void;
   },
 ) {
@@ -2687,6 +2737,9 @@ function Parcel(
           ? `The property line is the county's, from parcel ${pin || "on file"}.`
           : has === "hand"
           ? "The property line is the one you drew by hand, not the county's."
+          : has === "kept"
+          ? "The property line is the one this map has been showing, kept as it"
+            + " is. Nothing changes it unless you do."
           : has === "unsaid"
           ? "The property line on file does not say whether it came from the"
             + " county or was drawn by hand."

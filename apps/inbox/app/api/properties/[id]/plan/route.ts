@@ -159,7 +159,11 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
         bearing: 0, homeTurn: 0, padSpacing: 14, pairGap: 34, streetGap: 60,
         countFrom: "west",
       };
-    } else if (!drawn) {
+    } else if (!drawn && !homes.length) {
+      // Only where there is nothing on the map yet. A park with homes
+      // already shows a line, worked out round them, and that line is the
+      // owner's: on 17 November this branch put a county parcel in its
+      // place on Cross Creek without anybody choosing it.
       plan = { ...plan, fence: countyRing, fenceFrom: "county",
         pin: plan.pin ?? county!.ref ?? undefined };
     }
@@ -242,6 +246,20 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const was = (held?.plan ?? null) as Record<string, unknown> | null;
   const locked = was?.locked === true;
 
+  /* A SAVED PROPERTY LINE CHANGES ONLY WHEN SOMEBODY SAYS SO.
+   * (Owner, 3 December 2026: "I don't want the property lines changing
+   * unless I expressly state it.") The screen sends `lineChange` only from
+   * the three things that are choosing a line -- saving a drawn boundary,
+   * Use the county line, and taking it from the county. Every other write
+   * keeps the line on file, whatever it carries: a stale tab, a debounce, a
+   * fit, a re-describe or "Start over" cannot move it. */
+  const keepLine = (incoming: Record<string, unknown>) => {
+    const had = Array.isArray(was?.fence) && (was!.fence as unknown[]).length > 3;
+    if (!had || body.lineChange === true) return incoming;
+    return { ...incoming, fence: was!.fence, fenceFrom: was!.fenceFrom,
+      ...(was!.pin !== undefined ? { pin: was!.pin } : {}) };
+  };
+
   if (body.action === "lock") {
     const want = body.locked !== false;
     // Locking writes what was on screen, so the layout kept is the one
@@ -255,7 +273,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (want && locked && given) {
       return NextResponse.json({ error: "Already locked. Unlock it first." }, { status: 409 });
     }
-    const plan = { ...base, locked: want };
+    const plan = { ...keepLine(base), locked: want };
     const { error } = await db.from("properties").update({ plan }).eq("id", id);
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     return NextResponse.json({ ok: true, locked: want });
@@ -526,10 +544,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   // block, turn it, widen the street -- and a patch of one field would
   // be a second way to say the same thing.
   if (body.action === "plan") {
-    const plan = body.plan;
-    if (!plan || typeof plan !== "object" || Array.isArray(plan)) {
+    if (!body.plan || typeof body.plan !== "object" || Array.isArray(body.plan)) {
       return NextResponse.json({ error: "that is not a plan" }, { status: 400 });
     }
+    const plan = keepLine(body.plan as Record<string, unknown>);
     const { error } = await db.from("properties").update({ plan }).eq("id", id);
     if (error) {
       return NextResponse.json({

@@ -2252,3 +2252,25 @@ and from the separate "1800 Pamalee Dr" record.
 Also: **Cumberland County's `gisacres` in NC OneMap are wrong by orders of
 magnitude** (0.00001 for a house lot), so acreage from that county means
 nothing; the outlines are right.
+
+### A property line changes only when the owner changes it
+
+"I don't want the property lines changing unless I expressly state it" --
+3 December 2026, after Cross Creek's line was swapped for the wrong county
+parcel. It happened because the line on screen had never been SAVED: it was
+the map's own drawing, so the plan had no fence and counted as "not drawn",
+and the county fill took the gap.
+
+Three rules now, held by `line-kept-check.mjs`:
+
+- **The server keeps a saved line** (`keepLine` in the plan route). Every
+  ordinary save and every lock writes the stored `fence`/`fenceFrom`/`pin`
+  back over whatever came in, unless the request says `lineChange: true`.
+- **Only three presses say that**: Save this boundary, Use the county line,
+  and the county lookup the owner starts. `lineIntent` is set at those three
+  and nowhere else.
+- **A line on screen but never saved is saved once, as shown**
+  (`fenceFrom: "kept"`), from the plan as the server sent it, after the map
+  has finished drawing -- so what the owner has been looking at becomes the
+  record instead of a gap a default can fill. And the county's line is only
+  ever filled into a park with no homes on it yet.
