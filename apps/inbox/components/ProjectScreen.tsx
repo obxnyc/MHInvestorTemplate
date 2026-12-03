@@ -332,8 +332,8 @@ function Overview({ data, lang, ordered, reload, flash }: {
             ) : null}
           </div>
           {next === "approved" && !data.me.approves ? <p className="pjmuted">Only Cade or Sam can approve a project.</p> : null}
+          <Budget data={data} reload={reload} flash={flash} />
           <div className="pjkv">
-            <span>Budget</span><b>{pr.budget_cents !== null ? `$${(pr.budget_cents / 100).toLocaleString()}` : "—"}</b>
             <span>Property</span><b>{pr.properties?.name ?? pr.properties?.address ?? "—"}{pr.units?.label ? ` · ${pr.units.label}` : ""}</b>
           </div>
         </section>
@@ -492,6 +492,33 @@ function Rooms({ data, lang, reload, flash }: { data: Data; lang: Lang; reload: 
         <button type="button" className="btn pri" onClick={save} disabled={!name.trim()}>{p(lang, "addRoom")}</button>
       </div>
     </section>
+  );
+}
+
+/** Set once the walk-through says what the job is, not when it is started:
+ *  a number typed before anybody has looked at the home is a guess. */
+function Budget({ data, reload, flash }: { data: Data; reload: () => void; flash: (s: string) => void }) {
+  const cents = data.project.budget_cents;
+  const [v, setV] = useState(cents !== null ? String(cents / 100) : "");
+  const [editing, setEditing] = useState(false);
+  async function save() {
+    try {
+      await send(`/api/projects/${data.project.id}`, "PATCH", { action: "details", budgetDollars: v });
+      setEditing(false); reload();
+    } catch (e) { flash(e instanceof Error ? e.message : String(e)); }
+  }
+  return editing ? (
+    <div className="pjinline">
+      <label htmlFor="pj-budget" className="pjlbl">Budget ($)</label>
+      <input id="pj-budget" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} />
+      <button type="button" className="btn pri" onClick={save}>Save</button>
+      <button type="button" className="btn" onClick={() => setEditing(false)}>Cancel</button>
+    </div>
+  ) : (
+    <div className="pjrow">
+      <span className="pjt">Budget: {cents !== null ? `$${(cents / 100).toLocaleString()}` : "not set yet"}</span>
+      <button type="button" className="btn" onClick={() => setEditing(true)}>{cents !== null ? "Change" : "Set budget"}</button>
+    </div>
   );
 }
 
