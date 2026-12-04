@@ -134,6 +134,58 @@ t("a close that failed does not abandon the pull", () => {
   return /closeError/.test(running.slice(at, at + 900));
 }, "one unwritable close is not a reason to stop filing the rest");
 
+/* ------------------------------------------- the thread AND the job
+ *
+ * Reconcile closed 298 conversations and left every one of their work
+ * orders at `new`. The home dashboard counts WORK ORDERS, so it went on
+ * showing six weeks of finished work as the live queue -- 324 items with
+ * 27 actually open -- and the owner asked why a list that should not have
+ * been on screen was not tagging addresses.
+ *
+ * The slice is taken to the end of the `if (issue.closed)` block rather
+ * than a fixed number of characters, because the fixed-900 window the
+ * checks above use is exactly the anchor-runs-past-its-own-block fault
+ * this repo has already paid for twice. */
+const closedBlock = (() => {
+  const at = running.indexOf("if (issue.closed)");
+  if (at < 0) return "";
+  let depth = 0, started = false;
+  for (let i = at; i < running.length; i += 1) {
+    if (running[i] === "{") { depth += 1; started = true; }
+    else if (running[i] === "}") {
+      depth -= 1;
+      if (started && depth === 0) return running.slice(at, i + 1);
+    }
+  }
+  return "";
+})();
+
+t("the block was found, so the rules below are asking something", () =>
+  closedBlock.length > 200,
+  "an empty slice makes every check under it pass while reading nothing");
+
+t("closing an issue closes its WORK ORDER, not only the thread", () =>
+  /from\("work_orders"\)[\s\S]*?\.update\(/.test(closedBlock)
+  && /status:\s*"done"/.test(closedBlock),
+  "THE FAULT ITSELF. Two rows have to agree and the screen reads the one "
++ "reconcile was not touching");
+
+t("it does not overwrite a job somebody here already finished", () => {
+  const filter = /\.in\(\s*"status",\s*\[([^\]]*)\]/.exec(closedBlock)?.[1] ?? "";
+  return filter.length > 0
+      && !/"done"/.test(filter) && !/"cancelled"/.test(filter);
+}, "one direction only, the same rule the thread follows: a job finished "
+ + "or cancelled in this office keeps the outcome and the date it was "
+ + "given. Without the filter, Rent Manager's close date overwrites the "
+ + "day the work was actually done");
+
+t("it writes completed_at, not a column this table does not have", () =>
+  /completed_at/.test(closedBlock) && !/closed_at/.test(closedBlock),
+  "`work_orders` has `completed_at`; `conversations` has `closed_at`. The "
++ "first draft copied the thread's patch and named a column that is not "
++ "there -- which PostgREST reports into closeError, where it reads as "
++ "Rent Manager refusing something rather than as a typo here");
+
 /* ---------------------------------------------------------------- report */
 
 let failed = 0;
