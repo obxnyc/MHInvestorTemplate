@@ -2274,3 +2274,57 @@ Three rules now, held by `line-kept-check.mjs`:
   has finished drawing -- so what the owner has been looking at becomes the
   record instead of a gap a default can fill. And the county's line is only
   ever filled into a park with no homes on it yet.
+
+### Two answers to "why is the address not set"
+
+The owner photographed the dashboard: 324 maintenance items, nearly all
+headed **Address not set**, most dated six weeks back. "Why are these not
+tagging the appropriate address and tenant contact?" Two separate faults,
+and only one of them is about addresses.
+
+**The address half is settled and is not a bug.** Rent Manager's
+`/ServiceManagerIssues` carries no PropertyID, UnitID or TenantID and
+refuses those embeds, so a pulled issue cannot be placed -- which this file
+already says. What the numbers add is how completely the EMAIL path solves
+it: of the requests that arrived by API pull, 244 of 312 have no lot; of
+the ones that arrived by email, **10 of 10 do.** The forward is not a
+nice-to-have, it is the only thing that knows where a request came from,
+and it works now.
+
+The tenant half is the same cause. 325 maintenance conversations have 325
+DISTINCT contacts -- every pulled issue minted its own, 246 of them with no
+name, and exactly one of the 325 tied to a lot. Nothing is mis-linked; the
+pull never said who the tenant was either.
+
+**The second fault is why the list was unreadable, and it was ours.**
+Reconcile closed the CONVERSATION and never the work order under it, so all
+324 sat at `new` while 27 threads were open -- and the dashboard counts
+work orders. The office had been reading six weeks of finished work as the
+live queue. The oldest shape in this file: two rows have to agree and the
+screen reads the one nothing was updating.
+
+Three things that only running it could say:
+
+**`work_orders` has `completed_at`, not `closed_at`.** The first draft
+copied the conversation's patch. Checked against the schema.
+
+**`completion_needs_evidence` refuses a `done` job with no completion photo
+and no waiver**, so every write bounced. The constraint is right and was
+not weakened: a Rent Manager close has no photographs but it does have a
+statement of where the answer came from, and that is what the waiver field
+is for. The job now records the same sentence the thread does, from
+`closedReason`, extracted so two rows cannot drift into two stories.
+
+**The route reported that refusal into `closeError` instead of throwing**,
+which is the only reason it cost one round rather than being a mystery. The
+"report what it actually got" habit paid for itself again.
+
+`rm-close-check.mjs` holds all of it (19 checks, six new, each broken in
+turn and seen to fail). Its slice runs to the end of the `if (issue.closed)`
+block by brace matching, not the fixed 900 characters the older checks use
+-- the anchor-past-its-own-block fault, avoided deliberately this time.
+
+The backlog was then swept in one pass with the same write the cron makes,
+rather than left to converge over a day of hourly runs: 324 live jobs down
+to 29, of which 14 know their lot and 15 are pulled requests from before
+the forward worked.
