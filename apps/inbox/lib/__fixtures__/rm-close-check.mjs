@@ -179,6 +179,24 @@ t("it does not overwrite a job somebody here already finished", () => {
  + "given. Without the filter, Rent Manager's close date overwrites the "
  + "day the work was actually done");
 
+t("a done job carries its evidence, or the database refuses it", () => {
+  if (!/status:\s*"done"/.test(closedBlock)) return false;
+  // `completion_needs_evidence`: done requires a photo or a waiver. There
+  // are no photographs in a Rent Manager close, so it must be the waiver.
+  return /completion_waiver:\s*closedReason\(/.test(closedBlock);
+}, "FOUND BY RUNNING IT, not by reading it. The first version set `done` "
+ + "with a date and nothing else, and the constraint refused every write "
+ + "-- which the route reported into closeError instead of throwing, which "
+ + "is the only reason it was one round rather than a mystery");
+
+t("the two rows record the SAME sentence, from one function", () => {
+  const whole = running;
+  return /closed_reason:\s*closedReason\(/.test(whole)
+      && /completion_waiver:\s*closedReason\(/.test(whole);
+}, "the thread's reason and the job's waiver are the same claim about the "
+ + "same event. Written out twice they drift, and then two screens "
+ + "disagree about why something was closed");
+
 t("it writes completed_at, not a column this table does not have", () =>
   /completed_at/.test(closedBlock) && !/closed_at/.test(closedBlock),
   "`work_orders` has `completed_at`; `conversations` has `closed_at`. The "

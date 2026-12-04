@@ -306,10 +306,21 @@ export function closePatch(issue: Pick<Issue, "closedOn" | "resolution">) {
     closed_at: issue.closedOn || new Date().toISOString(),
     /* Named so nobody has to wonder where the decision came from. A thread
        that just says "closed" is one somebody reopens to find out. */
-    closed_reason: issue.resolution
-      ? `Closed in Rent Manager: ${issue.resolution}`.slice(0, 500)
-      : "Closed in Rent Manager",
+    closed_reason: closedReason(issue),
   };
+}
+
+/**
+ * Where the close came from, in one sentence.
+ *
+ * Its own function because TWO rows record it now -- the thread's
+ * `closed_reason` and the work order's `completion_waiver` -- and two
+ * sentences that are supposed to be the same sentence drift.
+ */
+export function closedReason(issue: Pick<Issue, "resolution">) {
+  return issue.resolution
+    ? `Closed in Rent Manager: ${issue.resolution}`.slice(0, 500)
+    : "Closed in Rent Manager";
 }
 
 /** How the issue reads in the inbox: where it is, then what is wrong. */
@@ -703,6 +714,19 @@ export async function pullServiceIssues(
                  conversation's own patch, which does use `closed_at`. */
               status: "done",
               completed_at: issue.closedOn || new Date().toISOString(),
+              /* AND THE EVIDENCE, because `completion_needs_evidence`
+                 refuses a done job that carries neither a photo nor a
+                 written statement -- a rule worth having, and one that
+                 reading the table definition would not have made me expect
+                 until the write came back refused.
+
+                 A Rent Manager close has no photographs. What it has is a
+                 statement of where the answer came from, which is exactly
+                 what the waiver field is for, and it is the SAME sentence
+                 the thread records, from the same function, so the two
+                 cannot drift. Satisfying the constraint by saying something
+                 true, rather than by weakening it. */
+              completion_waiver: closedReason(issue),
             })
             .eq("conversation_id", msg.conversation_id)
             .in("status", ["new", "assigned", "accepted", "scheduled",
