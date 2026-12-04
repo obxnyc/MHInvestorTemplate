@@ -93,6 +93,19 @@ export type PullResult = {
    *  pull reconciles status as well as inserting, so this is normally
    *  large once and nearly zero afterwards. */
   closed: number;
+  /** Work orders closed with those threads.
+   *
+   *  THE THREAD AND THE JOB ARE TWO ROWS AND THE SCREEN READS THE JOB.
+   *  Reconcile closed 298 conversations and left every one of their work
+   *  orders at `new`, so the home dashboard -- which lists work orders --
+   *  went on showing six weeks of already-finished work as the live queue:
+   *  324 items, 27 of them actually open. "Why are these not tagging the
+   *  appropriate address" was asked of a list that should not have been on
+   *  screen at all.
+   *
+   *  Same shape as every other entry in CLAUDE.md's list: the state was
+   *  read from the narrower of two places that had to agree. */
+  closedJobs: number;
   /** Why a close could not be written, where one failed. Reported rather
    *  than thrown: an issue that could not be closed is not a reason to
    *  abandon the rest of the pull. */
@@ -515,7 +528,7 @@ export async function pullServiceIssues(
   whoFound: 0,
     ok: false, signedIn: false, dryRun, found: 0, more: false, filed: 0,
     alreadyHad: 0, failed: 0, shape: null, readAs: {}, samples: [], error: null,
-    closed: 0,
+    closed: 0, closedJobs: 0,
   };
 
   const auth = await rmAuthorize();
@@ -670,6 +683,33 @@ export async function pullServiceIssues(
             .select("id");
           if (error) out.closeError ??= error.message;
           else out.closed += (shut?.length ?? 0);
+
+          /* AND THE JOB UNDER IT. The dashboard counts work orders, not
+             threads, so closing only the thread leaves the request on the
+             office's screen looking live -- which is how 324 items sat
+             there while 27 were open.
+
+             Done unconditionally rather than only when the thread moved:
+             the two rows have been out of step since the backfill, so a
+             thread already closed is exactly the one whose job still needs
+             shutting. The `in` filter is what keeps it one-directional --
+             a job somebody here finished or cancelled keeps the outcome
+             and the date they gave it, the same rule the thread follows. */
+          const { data: jobs, error: jobErr } = await db.from("work_orders")
+            .update({
+              /* `completed_at`, not `closed_at` -- there is no such column
+                 on this table, and the first draft of this named one.
+                 Checked against the schema rather than assumed from the
+                 conversation's own patch, which does use `closed_at`. */
+              status: "done",
+              completed_at: issue.closedOn || new Date().toISOString(),
+            })
+            .eq("conversation_id", msg.conversation_id)
+            .in("status", ["new", "assigned", "accepted", "scheduled",
+                           "in_progress", "needs_parts"])
+            .select("id");
+          if (jobErr) out.closeError ??= jobErr.message;
+          else out.closedJobs += (jobs?.length ?? 0);
         }
       }
     } catch {
