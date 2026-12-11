@@ -2328,3 +2328,64 @@ The backlog was then swept in one pass with the same write the cron makes,
 rather than left to converge over a day of hourly runs: 324 live jobs down
 to 29, of which 14 know their lot and 15 are pulled requests from before
 the forward worked.
+
+### An investor found only by the company's name
+
+"I am searching Asli's name under the search bar under investors for her
+Artun properties and nothing is coming up. That is concerning."
+
+Nothing was lost. Artun Investments LLC owns eight homes at Cross Creek,
+every sale against the right lot, the signed sixteen-document pack on the
+owner's page. **The search selected `id, name` from `owners` and matched
+`name` alone**, so the one word she is known by matched nothing -- and a
+search that finds nothing looks exactly like records that are not there.
+On an investor that is the worst possible way to be wrong.
+
+A company name is what the LLC is called. It is not what the person who
+answers the phone is called. Owners are now found by `legal_name`,
+`contact_name`, `statement_email`, and by the name and address their papers
+were SENT to -- all as aliases, so the entity still wins when somebody types
+the entity.
+
+**Her name exists in exactly one place in the database, and it is the
+signing request's `to_email`.** The owner row has NULL contact_name and NULL
+statement_email, and she signed as the company, so "Artun Investments LLC"
+is the whole of `name`, `to_name` AND `signed_name`. So the search reads the
+address papers went to -- a fact already recorded -- and does NOT write
+"Asli Rustemli" onto the owner, which would be a name guessed out of an
+inbox. Filling in her contact details is the owner's to do, and
+`statement_email` especially, because that column decides where distribution
+statements are addressed.
+
+`owner-search-check.mjs` holds it, and the check that gives it teeth is the
+one that takes the papers away and requires her to become unfindable again:
+without it, "typing asli finds Artun" would pass with the fix removed.
+
+`fold()` turns every non-letter into a space, so `rustemli_asli@yahoo.com`
+is the four words `rustemli asli yahoo com` and `asli` is a word in its own
+right. Asked explicitly, because that lives in one line of `fuzzy.ts` and
+nothing else here would notice it changing.
+
+### display:flex on a <td> takes the cell out of the table
+
+Same screenshot: "the formatting here is incorrect .. seems like something
+is under 'Read the signed copy' but it won't interact."
+
+`.sentacts` is a table cell and the stylesheet laid it out as a flex
+container. A cell told to be flex stops being a cell: it leaves the row's
+column grid and the browser wraps it in an anonymous cell to keep the table
+well-formed. Everything still READS correctly -- every cell present, every
+string right -- which is why nothing caught it. What breaks is drawn, not
+stored: **the cell no longer shares its siblings' bottom edge, so the line
+under the row arrives in two pieces at two heights**, and the strip between
+them looks like part of the button and is not one.
+
+The flex goes on a box INSIDE the cell. The cell stays a cell.
+
+And the lesson about the harness, which is the better half: the first four
+rules measured display, column alignment, where a press lands and whether
+the control sits inside its row -- and **only the display one failed. The
+layout checks all passed on the broken page.** The thing he could actually
+see had to be measured directly: every cell in a row must share one bottom
+edge. Looking at the rendered picture is what found that; reading the
+measurements a second time would not have.

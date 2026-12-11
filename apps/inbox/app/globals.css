@@ -2448,7 +2448,19 @@ a.metric:hover{border-color:var(--accent)}
   text-transform:none;letter-spacing:0;color:var(--ink)}
 .duefix .btn{font-size:.74rem;padding:.25rem .6rem}
 /* Two buttons in the last cell of the sent table, which wraps on a phone. */
-.sentacts{display:flex;gap:.35rem;flex-wrap:wrap}
+/* THE FLEX GOES INSIDE THE CELL, NEVER ON IT.
+   `.sentacts` is a <td>, and `display:flex` on a table cell takes it out of
+   the table: it leaves the row's column grid and the browser wraps it in an
+   anonymous cell to keep the table well-formed. Everything still READS
+   correctly, which is why no test caught it -- what goes wrong is drawn,
+   not stored. The cell stops sharing its siblings' bottom edge, so the line
+   under the row arrives in two pieces at two heights, and the strip between
+   them looks like part of the button and is not one. "Seems like something
+   is under 'Read the signed copy' but it won't interact."
+   The row of buttons is a box INSIDE the cell; the cell stays a cell. */
+.sentacts{white-space:nowrap}
+.sentacts > *{vertical-align:middle}
+.sentrow{display:flex;gap:.35rem;flex-wrap:wrap}
 
 .needsyou{display:block;margin:.1rem 0;padding:.4rem .6rem;
   border-left:4px solid var(--warn);border-radius:0 8px 8px 0;

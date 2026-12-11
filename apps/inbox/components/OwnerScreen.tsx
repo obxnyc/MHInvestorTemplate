@@ -890,7 +890,11 @@ export default function OwnerScreen({ ownerId }: { ownerId: string }) {
                           { dateStyle: "medium" })}</td>
                         <td className={r.signed_at ? "parkok"
                           : r.voided_at || expired ? "dim" : ""}>{where}</td>
-                        <td className="sentacts">
+                        {/* The buttons sit in a box inside the cell. Laying
+                            the CELL out as flex takes it out of the table
+                            and breaks the row's underline in two -- see
+                            `.sentacts` in globals.css. */}
+                        <td className="sentacts"><span className="sentrow">
                           {/* A LINK TO A PAGE, not a blob. The frozen
                               pack is a fragment that has always leaned
                               on `.paper` in globals.css for its margins,
@@ -913,7 +917,7 @@ export default function OwnerScreen({ ownerId }: { ownerId: string }) {
                               {pulling === r.id ? "Withdrawing…" : "Withdraw"}
                             </button>
                           )}
-                        </td>
+                        </span></td>
                       </tr>
                     );
                   })}

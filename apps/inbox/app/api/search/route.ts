@@ -38,14 +38,45 @@ export async function GET(req: Request) {
 
   const db = await supabaseServer();
 
-  const [props, units, owners, people, jobs] = await Promise.all([
+  /* AT THE END, NEVER IN THE MIDDLE. This list is destructured by
+     position, so a query inserted above hands every one below it somebody
+     else's rows -- and it compiles, because the shapes are compatible.
+     That is written down in CLAUDE.md because it has already happened. */
+  const [props, units, owners, people, jobs, papers] = await Promise.all([
     db.from("properties").select("id, name, address"),
     db.from("units").select("id, label, is_vacant, monthly_rent, properties(id, name)"),
-    db.from("owners").select("id, name"),
+    /* AN INVESTOR IS FOUND BY THE PERSON, NOT ONLY BY THE COMPANY.
+       "I am searching Asli's name under investors for her Artun properties
+       and nothing is coming up." Her eight homes at Cross Creek were all
+       filed correctly against "Artun Investments LLC" -- and `name` was the
+       only column this searched, so the one word she is known by matched
+       nothing. A company name is what the LLC is called; it is not what
+       the person who answers the phone is called. */
+    db.from("owners").select("id, name, legal_name, contact_name, statement_email"),
     db.from("contacts").select("id, full_name, phone, party").limit(500),
     db.from("work_orders").select("id, summary, status, units(label, properties(name))")
       .not("status", "in", "(done,cancelled)"),
+    /* Who the papers actually went to. On this data it is the ONLY place
+       Asli's name exists: the owner row carries no contact name and no
+       statement email, and she signed as the company, so "Artun
+       Investments LLC" is all three of `name`, `to_name` and
+       `signed_name`. The address papers were sent to is the one record
+       that says a human being is behind the entity, and it is a fact
+       already in the database rather than a name guessed from an inbox. */
+    db.from("signing_requests").select("owner_id, to_name, to_email"),
   ]);
+
+  /** owner id -> the names and addresses their papers have been sent to. */
+  const papersTo = new Map<string, string[]>();
+  for (const r of papers.data ?? []) {
+    const id = String(r.owner_id ?? "");
+    if (!id) continue;
+    const seen = papersTo.get(id) ?? [];
+    for (const v of [r.to_name as string | null, r.to_email as string | null]) {
+      if (v?.trim()) seen.push(v.trim());
+    }
+    papersTo.set(id, seen);
+  }
 
   const cands: Candidate<Found>[] = [];
 
@@ -77,10 +108,24 @@ export async function GET(req: Request) {
   }
 
   for (const o of owners.data ?? []) {
+    /* The company is still the NAME -- it is what the row is called and
+       what should win when somebody types it. Everything else that names
+       the same investor is an alias, so typing the person, the legal name
+       or the address papers were sent to finds them, without a contact
+       outranking the entity in the list. */
+    const alsoKnownAs = [
+      o.legal_name as string | null,
+      o.contact_name as string | null,
+      o.statement_email as string | null,
+      ...(papersTo.get(String(o.id)) ?? []),
+    ].filter((s): s is string => Boolean(s?.trim()))
+      .filter((s) => s.trim().toLowerCase() !== String(o.name).trim().toLowerCase());
+
     cands.push({
       item: { kind: "owner", id: String(o.id), title: String(o.name),
               sub: "Owner", href: `/owners/${o.id}` },
       text: String(o.name),
+      also: [...new Set(alsoKnownAs)],
     });
   }
 
