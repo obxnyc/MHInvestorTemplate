@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import PushSetup from "@/components/PushSetup";
 import Heartbeat from "@/components/Heartbeat";
 import AppHeader from "@/components/AppHeader";
+import NewVersion from "@/components/NewVersion";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const staff = await requireStaff();
@@ -25,6 +26,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <AppHeader name={staff.full_name} role={staff.role}
                  hidden={(staff as { hidden_areas?: string[] }).hidden_areas ?? []}
                  readsAll={Boolean((staff as { reads_all_dms?: boolean }).reads_all_dms)} />
+      <NewVersion />
       {/* No UI. It tells the server this tab is open and whether anybody is
           at it, on whatever screen they happen to be on. */}
       <Heartbeat />
