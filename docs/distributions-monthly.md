@@ -55,7 +55,29 @@ the sheet's own wording. Settled with the owner on 16 November 2026:
   but never emailed, owed or planned.
 - A rent agreement is a floor (see `withGuarantee`): actual rents unless the
   owner has an agreement; with one, every home is paid at least the agreed
-  rent. Benjamin Jackson (Cross Creek) has one at $1,250; nobody else yet.
+  rent. At $1,250 a home: Benjamin Jackson, and from December 2026 Conor
+  Dolan, SHB Investments, Aldercrest and Meher Business Ventures at Cross
+  Creek (Cade, 15 December 2026: every Cross Creek owner is paid rent whether
+  or not it was collected).
+- Who does NOT get a statement yet (Cade, 15 December 2026): Artun Investments
+  LLC (Asli, 8 homes) starts January 2027; Conor Dolan's 3117 Lady Cheryl Dr
+  starts in 2027 -- its lines are kept on his Cross Creek statement, marked
+  removed. Everyone else gets one, sheet or no sheet.
+- Meher Business Ventures' four Cross Creek homes (3114, 3115, 3116, 3118 Lady
+  Cheryl) had no sheet from Alex in December. Payee "Meher Business Ventures —
+  Cross Creek", entity Meher Business Ventures (one email with his 1140
+  statement); the statement was built from the sale terms ($341.22 mortgage,
+  $45 fee, $375 lot rent a home). Ask Alex to make him a sheet.
+- Check every amount cell is a number. December's RNMK 1140 sheet had the text
+  `${rents[l]:,}.00` in all twenty rent cells -- a broken template -- and the
+  parser read each as $0.00. Only the revenue subtotal was right; it went in as
+  one line saying the per-home amounts were missing.
+- Jack Curran: Alex's sheet keeps carrying $391.14 the owner called an error in
+  November. Previous owed is whatever November was left at here, not the sheet.
+- November 2026 was sent from Gmail and only one send was recorded at the
+  time; the other 26 were recorded on 15 December from the Sent folder, and the
+  four Cross Creek reserve balances moved on then. Press "I sent it from Gmail"
+  each time, or reserves stand still.
 
 ## Read-in
 
