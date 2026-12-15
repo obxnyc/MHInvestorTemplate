@@ -274,9 +274,10 @@ t("and the difference is said, to the cent", () =>
 t("a blanket markup takes repairs, not the loan, lot rent or fees", () =>
   D.markupable(marked[1]) && D.markupable(marked[3]) && !D.markupable(marked[2]) && !D.markupable(marked[0])
   && !D.markupable({ label: "Consultant Fee - Lot 10", cents: -5000 }) && !D.markupable({ label: "Property Management Fees MTD", cents: -15400, category: "Management" }));
-t("the email shows the markup under its line", () => {
+t("the email shows a marked-up cost at its net price, never the markup", () => {
   const h = D.statementHtml({ month: "2026-11-01", payee: "X", lines: marked });
-  return /Markup 15%/.test(h) && h.includes("-$4.38");
+  const l = marked.find((x) => x.markupPct === 15);
+  return !/markup/i.test(h) && !h.includes("$4.38") && !h.includes("$29.17") && h.includes(D.usd(-D.lineTotal(l)));
 });
 
 /* the rent agreement -- Ben Jackson, November, as Alex's sheet has it */
@@ -450,7 +451,7 @@ t("without the cap, RNMK is one payment", () => forOwner(D.planPayments(many, 25
   const amounts = rows.flatMap((r) => r.filter((c) => c && typeof c === "object" && c.money).map((c) => c.v));
   const labelled = (txt) => rows.find((r) => r.some((c) => (typeof c === "object" && c ? c.v : c) === txt));
   t("a deleted line is not in the spreadsheet", () => !rows.some((r) => r.includes("Gone - Lot 10")));
-  t("a markup is its own row", () => rows.some((r) => r[2] === "Markup 10% on Repair - Lot 10" && r[3].v === -20));
+  t("a marked-up cost is one row at its net price", () => !rows.some((r) => /markup/i.test(String(r[2] ?? ""))) && rows.some((r) => r[2] === "Repair - Lot 10" && r[3].v === -220));
   t("the distribution in the spreadsheet is the statement's", () => labelled("Distribution")[3].v === D.owedCents(s.lines, s) / 100);
   t("money is numbers, not text", () => amounts.length > 4 && amounts.every((v) => typeof v === "number"));
 }
@@ -499,6 +500,23 @@ t("a missing space around a dash is put back", () => D.tidyLabel("Lot Rent -Lot 
 t("a double space goes", () => D.tidyLabel("Consultant Fee  - Lot 1") === "Consultant Fee - Lot 1");
 t("a hyphenated word is not split", () => D.tidyLabel("Re-key and per-home") === "Re-key and per-home");
 t("a date range is not split", () => D.tidyLabel("Cleaning - Labor 11/16-11/20 - Lot 10") === "Cleaning - Labor 11/16-11/20 - Lot 10");
+
+/* Owners never see a markup, or a line we took off: one net price a line (Cade, 15 Dec 2026). */
+{
+  const st = { month: "2026-12-01", payee: "Dan Yi", title: "Dan Yi - 1140 Northside Rd, Lots #20, #21", lines: [
+    { label: "Monthly Rent - Lot 21", cents: 155000 },
+    { label: "Quarterly Pest Control - Lot 21", cents: -6500, markupPct: 30.77 },
+    { label: "Mortgage - Lot 99", cents: -47449, removed: true },
+  ] };
+  const html = D.ownerEmailHtml("2026-12-01", "Dan Yi", [st]);
+  const text = D.ownerEmailText("2026-12-01", "Dan Yi", [st]);
+  const xls = JSON.stringify(D.statementRows(st));
+  for (const [name, out] of [["email", html], ["plain text", text], ["Excel", xls]]) {
+    t(`the ${name} never says markup`, () => !/markup/i.test(out));
+    t(`the ${name} shows the pest visit at its net $85`, () => (name === "Excel" ? /"v":-85[,}]/.test(out) && !/"v":-65[,}]/.test(out) : /85\.00/.test(out) && !/[^0-9,]65\.00/.test(out)));
+    t(`the ${name} leaves off a line that was taken off`, () => !/Lot 99/.test(out));
+  }
+}
 
 const failed = checks.filter(([, ok]) => !ok);
 for (const [name, ok, why] of checks) console.log(`${ok ? "ok  " : "FAIL"} ${name}${why ? ` -- ${why}` : ""}`);
