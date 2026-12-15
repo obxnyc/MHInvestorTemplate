@@ -76,6 +76,7 @@ the sheet's own wording. Settled with the owner on 16 November 2026:
   his own as `sheetLabel`: "Lots rent" is Lot Rent, "PC Quarterly" is Quarterly
   Pest Control, "Eli Watch" is Eli Wacht, spacing around dashes. He writes in his
   second language and the same slips come back every month (Cade, 15 Dec 2026).
+- Owners never see "guaranteed" or "vacant": a guaranteed rent is plain Monthly Rent on their copy (`ownerLines`), a top-up is folded into that home's rent line, and our screens say which homes collected no rent. Nor do they see our payee notes ("(1142)", "— Cross Creek"): `ownerName` (Cade, 15 Dec 2026).
 - Owners never see a markup, anywhere: the email, the plain text and the Excel show one net amount a line (lineTotal), and a line taken off is not shown at all (Cade, 15 Dec 2026).
 - Pest control is charged to an owner at $85 at least. Allegiant bills $65 and
   Alex often carries the $65: give any pest line under $85 the markup

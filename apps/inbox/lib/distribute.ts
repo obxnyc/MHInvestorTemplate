@@ -446,6 +446,28 @@ export function withGuarantee(lines: Line[], perHomeCents: number | null | undef
 }
 
 /**
+ * The lines as an OWNER sees them (Cade, 15 Dec 2026). A guaranteed rent is
+ * rent like any other -- never "guaranteed", never "vacant": a top-up is
+ * folded into that home's own rent line, and a home with no rent gets a plain
+ * "Monthly Rent - Lot N ..." line. Lines taken off are not shown. Our screens
+ * keep the real lines; only what goes to the owner is shaped like this.
+ */
+export function ownerLines(all: Line[], month?: string): Line[] {
+  const lines = all.filter((l) => !l.removed);
+  const out = lines.filter((l) => l.category !== "Guaranteed rent").map((l) => ({ ...l }));
+  for (const g of lines.filter((l) => l.category === "Guaranteed rent")) {
+    const n = lotsIn(g.label)[0];
+    const rent = n == null ? undefined : out.find((l) => l.cents > 0 && l.category !== "Adjustment" && lotsIn(l.label).includes(n));
+    if (rent) { rent.cents += g.cents; continue; }
+    // Name the home the way its other lines do ("Lot 3119 Lady Cheryl Dr").
+    const named = n == null ? undefined : lines.map((l) => l.label.match(new RegExp(`\\bLot\\s*#?\\s*${n}\\b.*$`, "i"))?.[0]).find(Boolean);
+    const dated = out.find((l) => l.cents > 0 && l.date)?.date ?? (month ? `${month.slice(0, 7)}-01` : undefined);
+    out.push({ label: `Monthly Rent - ${named ?? `Lot ${n}`}`, cents: g.cents, category: "Rent", ...(dated ? { date: dated } : {}) });
+  }
+  return out;
+}
+
+/**
  * Homes with costs this month and no rent: a loan, a lot rent or a fee was
  * charged for the lot and nothing came in for it. The owners on a guaranteed
  * arrangement are paid for these as if they were let.
@@ -474,6 +496,13 @@ export function checks(title: string | null | undefined, lines: Line[], c: Carry
     out.push(`Last month ${money(c.previousOwedCents)} was owed and ${money(c.priorPaidCents)} was paid; the ${money(c.previousOwedCents - c.priorPaidCents)} difference carries into this month.`);
   }
   if (owed < 0) out.push(`Nothing to pay: the month comes out ${money(owed)}.`);
+  /* For us only: which homes brought in no rent (or too little) and are paid
+     at the agreed rent. The owner's copy shows plain Monthly Rent. */
+  const topped = lines.filter((l) => !l.removed && l.category === "Guaranteed rent");
+  const none = topped.filter((l) => /\(vacant\)/.test(l.label)).flatMap((l) => lotsIn(l.label));
+  const part = topped.filter((l) => !/\(vacant\)/.test(l.label));
+  if (none.length) out.push(`No rent collected on ${none.length === 1 ? "Lot" : "Lots"} ${none.join(", ")}: paid at the agreed rent (${usd(topped.find((l) => /\(vacant\)/.test(l.label))!.cents)} a home). The owner sees it as Monthly Rent.`);
+  for (const l of part) out.push(`Rent short on Lot ${lotsIn(l.label).join(", ")}: topped up by ${usd(l.cents)} to the agreed rent. The owner sees one Monthly Rent line.`);
   for (const l of lines.filter((x) => isPestControl(x) && -lineTotal(x) < PEST_MIN_CENTS)) {
     out.push(`${l.label} is charged ${usd(-lineTotal(l))}; pest control is never less than ${usd(PEST_MIN_CENTS)}. A ${pestMarkupPct(l)}% markup brings it there.`);
   }
@@ -552,8 +581,9 @@ function section(full: StatementInput, boxed: boolean, entityName?: string): str
   const net = netCents(s.lines);
   const owed = owedCents(s.lines, s);
   const res = reservesOf(s.lines, s);
-  const costs = s.lines.filter((l) => !l.removed && l.cents < 0);
-  const income = s.lines.filter((l) => !l.removed && l.cents >= 0);
+  const shown = ownerLines(s.lines, s.month);
+  const costs = shown.filter((l) => l.cents < 0);
+  const income = shown.filter((l) => l.cents >= 0);
   const cell = "padding:7px 6px;border-bottom:1px solid #E6E8EC;vertical-align:top";
   const num = `${cell};text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap`;
   const row = (l: Line) => `<tr>
@@ -578,7 +608,7 @@ function section(full: StatementInput, boxed: boolean, entityName?: string): str
     ? `<div style="background:#F3F4F6;margin:-18px -18px 0;padding:14px 18px;border-radius:10px 10px 0 0;border-bottom:1px solid #E6E8EC">
          <div style="font-size:16px;font-weight:800;color:#111827">${esc(placeOf(s.title, s.payee, s.lines))}</div>
        </div>`
-    : `<div style="font-size:19px;font-weight:700;color:#111827">${esc(entityName ?? s.payee)}</div>
+    : `<div style="font-size:19px;font-weight:700;color:#111827">${esc(entityName ?? ownerName(s.payee))}</div>
        <div style="color:#6B7280;font-size:13px;margin-top:3px">${esc(placeOf(s.title, s.payee, s.lines))}</div>`;
   const body = `${head}
     ${table("Revenue", income)}
@@ -652,7 +682,7 @@ export function ownerEmailHtml(month: string, entity: string, list: StatementInp
 }
 
 /** A single statement on its own. */
-export const statementHtml = (s: StatementInput) => ownerEmailHtml(s.month, s.payee, [s]);
+export const statementHtml = (s: StatementInput) => ownerEmailHtml(s.month, ownerName(s.payee), [s]);
 
 function sectionText(full: StatementInput, many: boolean): string[] {
   const s = { ...full, lines: full.lines.filter((l) => !l.removed) };
@@ -664,10 +694,10 @@ function sectionText(full: StatementInput, many: boolean): string[] {
     ? [name, ...rows.map((l) => pad(`${shortDate(l.date) ? `${shortDate(l.date)}  ` : ""}${l.label}`, money(lineTotal(l)))), pad("Subtotal", money(netCents(rows))), ""]
     : [];
   return [
-    ...(many ? ["=".repeat(56), placeOf(s.title, s.payee, s.lines), "=".repeat(56)] : [s.payee, placeOf(s.title, s.payee, s.lines)]),
+    ...(many ? ["=".repeat(56), placeOf(s.title, s.payee, s.lines), "=".repeat(56)] : [ownerName(s.payee), placeOf(s.title, s.payee, s.lines)]),
     ``,
-    ...block("REVENUE", s.lines.filter((l) => !l.removed && l.cents >= 0)),
-    ...block("EXPENSES", s.lines.filter((l) => !l.removed && l.cents < 0)),
+    ...block("REVENUE", ownerLines(s.lines, s.month).filter((l) => l.cents >= 0)),
+    ...block("EXPENSES", ownerLines(s.lines, s.month).filter((l) => l.cents < 0)),
     pad("Monthly net cashflow", money(net)),
     ...(carried ? [pad("Carried from last month", money(carried))] : []),
     pad(owed < 0 ? "Balance" : "Distribution owed to you", money(owed)),
@@ -694,10 +724,16 @@ export function ownerEmailText(month: string, entity: string, list: StatementInp
   ].join("\n");
 }
 
-export const statementText = (s: StatementInput) => ownerEmailText(s.month, s.payee, [s]);
+export const statementText = (s: StatementInput) => ownerEmailText(s.month, ownerName(s.payee), [s]);
 
 /** Which statements share one email: the payee's entity, or the payee alone. */
-export const entityOf = (p: { entity?: string | null; payee: string }) => (p.entity || "").trim() || p.payee;
+/* The name an owner is addressed by. Our payee names carry our own notes --
+   "Meg Larabee (1142)", "Andrew Habberstad — Cross Creek" -- which an owner
+   must never see, so with no entity set the name is the payee's, with
+   anything after " — " and any bracketed note taken off. */
+export const ownerName = (payee: string) =>
+  payee.split(/\s+—\s+/)[0].replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s{2,}/g, " ").trim() || payee;
+export const entityOf = (p: { entity?: string | null; payee: string }) => (p.entity || "").trim() || ownerName(p.payee);
 
 /* --------------------------------------------- against last month's */
 
@@ -912,10 +948,10 @@ export function statementRows(full: StatementInput): XCell[][] {
   ] : [];
   return [
     [{ v: `Larabee Homes · Owner Distribution · ${monthLabel(s.month)}`, bold: true }],
-    [s.payee], [placeOf(s.title, s.payee, s.lines)], [],
+    [ownerName(s.payee)], [placeOf(s.title, s.payee, s.lines)], [],
     [{ v: "Date", bold: true }, { v: "Paid to / from", bold: true }, { v: "Description", bold: true }, { v: "Amount", bold: true }],
-    ...block("Revenue", s.lines.filter((l) => !l.removed && l.cents >= 0)),
-    ...block("Expenses", s.lines.filter((l) => !l.removed && l.cents < 0)),
+    ...block("Revenue", ownerLines(s.lines, s.month).filter((l) => l.cents >= 0)),
+    ...block("Expenses", ownerLines(s.lines, s.month).filter((l) => l.cents < 0)),
     [null, null, { v: "Monthly net cashflow", bold: true }, $(netCents(s.lines), true)],
     ...(carried ? [[null, null, "Carried from last month", $(carried)] as XCell[]] : []),
     [null, null, { v: owed < 0 ? "Balance" : "Distribution", bold: true }, $(owed, true)],
