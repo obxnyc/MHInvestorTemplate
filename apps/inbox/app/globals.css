@@ -3901,3 +3901,7 @@ button.edrow.dbo:hover{background:var(--sunk)}
   .olhead{flex-wrap:wrap}
   .olpage{padding:1.1rem .75rem 2.5rem;min-width:0}
 }
+
+/* A newer build is live than the one this tab is running. */
+.newversion{display:flex;align-items:center;justify-content:center;gap:.8rem;flex-wrap:wrap;padding:.55rem 1rem;
+  background:var(--warn-soft);color:var(--ink);border-bottom:1px solid var(--hair);font-size:.9rem;font-weight:600}
