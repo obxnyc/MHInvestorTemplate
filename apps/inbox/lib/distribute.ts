@@ -541,17 +541,14 @@ function section(full: StatementInput, boxed: boolean, entityName?: string): str
   const net = netCents(s.lines);
   const owed = owedCents(s.lines, s);
   const res = reservesOf(s.lines, s);
-  const costs = s.lines.filter((l) => l.cents < 0);
-  const income = s.lines.filter((l) => l.cents >= 0);
+  const costs = s.lines.filter((l) => !l.removed && l.cents < 0);
+  const income = s.lines.filter((l) => !l.removed && l.cents >= 0);
   const cell = "padding:7px 6px;border-bottom:1px solid #E6E8EC;vertical-align:top";
   const num = `${cell};text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap`;
   const row = (l: Line) => `<tr>
       <td style="${cell};color:#6B7280;white-space:nowrap">${esc(shortDate(l.date))}</td>
       <td style="${cell};color:#1F2937">${esc(l.label)}${l.merchant ? `<div style="color:#6B7280;font-size:12px">${esc(l.merchant)}</div>` : ""}</td>
-      <td style="${num};color:${l.cents < 0 ? "#9B2C2C" : "#1F2937"}">${money(l.cents)}</td></tr>${markupCents(l) ? `<tr>
-      <td style="${cell}"></td>
-      <td style="${cell};color:#6B7280;padding-left:18px">Markup ${l.markupPct}%</td>
-      <td style="${num};color:#9B2C2C">${money(markupCents(l))}</td></tr>` : ""}`;
+      <td style="${num};color:${l.cents < 0 ? "#9B2C2C" : "#1F2937"}">${money(lineTotal(l))}</td></tr>`;
   const table = (name: string, rows: Line[]) => rows.length ? `
     <p style="${CAP}">${name}</p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:14px">
@@ -653,14 +650,13 @@ function sectionText(full: StatementInput, many: boolean): string[] {
   const carried = (s.previousOwedCents ?? 0) - (s.priorPaidCents ?? 0);
   const pad = (l: string, a: string) => `${l}${" ".repeat(Math.max(2, 56 - l.length - a.length))}${a}`;
   const block = (name: string, rows: Line[]) => rows.length
-    ? [name, ...rows.flatMap((l) => [pad(`${shortDate(l.date) ? `${shortDate(l.date)}  ` : ""}${l.label}`, money(l.cents)),
-        ...(markupCents(l) ? [pad(`    Markup ${l.markupPct}%`, money(markupCents(l)))] : [])]), pad("Subtotal", money(netCents(rows))), ""]
+    ? [name, ...rows.map((l) => pad(`${shortDate(l.date) ? `${shortDate(l.date)}  ` : ""}${l.label}`, money(lineTotal(l)))), pad("Subtotal", money(netCents(rows))), ""]
     : [];
   return [
     ...(many ? ["=".repeat(56), placeOf(s.title, s.payee, s.lines), "=".repeat(56)] : [s.payee, placeOf(s.title, s.payee, s.lines)]),
     ``,
-    ...block("REVENUE", s.lines.filter((l) => l.cents >= 0)),
-    ...block("EXPENSES", s.lines.filter((l) => l.cents < 0)),
+    ...block("REVENUE", s.lines.filter((l) => !l.removed && l.cents >= 0)),
+    ...block("EXPENSES", s.lines.filter((l) => !l.removed && l.cents < 0)),
     pad("Monthly net cashflow", money(net)),
     ...(carried ? [pad("Carried from last month", money(carried))] : []),
     pad(owed < 0 ? "Balance" : "Distribution owed to you", money(owed)),
@@ -899,10 +895,7 @@ export function statementRows(full: StatementInput): XCell[][] {
   const owed = owedCents(s.lines, s);
   const block = (name: string, rows: Line[]): XCell[][] => rows.length ? [
     [{ v: name, bold: true }],
-    ...rows.flatMap((l): XCell[][] => [
-      [shortDate(l.date) || null, l.merchant ?? null, l.label, $(l.cents)],
-      ...(markupCents(l) ? [[null, null, `Markup ${l.markupPct}% on ${l.label}`, $(markupCents(l))] as XCell[]] : []),
-    ]),
+    ...rows.map((l): XCell[] => [shortDate(l.date) || null, l.merchant ?? null, l.label, $(lineTotal(l))]),
     [null, null, { v: "Subtotal", bold: true }, $(netCents(rows), true)],
     [],
   ] : [];
@@ -910,8 +903,8 @@ export function statementRows(full: StatementInput): XCell[][] {
     [{ v: `Larabee Homes · Owner Distribution · ${monthLabel(s.month)}`, bold: true }],
     [s.payee], [placeOf(s.title, s.payee, s.lines)], [],
     [{ v: "Date", bold: true }, { v: "Paid to / from", bold: true }, { v: "Description", bold: true }, { v: "Amount", bold: true }],
-    ...block("Revenue", s.lines.filter((l) => l.cents >= 0)),
-    ...block("Expenses", s.lines.filter((l) => l.cents < 0)),
+    ...block("Revenue", s.lines.filter((l) => !l.removed && l.cents >= 0)),
+    ...block("Expenses", s.lines.filter((l) => !l.removed && l.cents < 0)),
     [null, null, { v: "Monthly net cashflow", bold: true }, $(netCents(s.lines), true)],
     ...(carried ? [[null, null, "Carried from last month", $(carried)] as XCell[]] : []),
     [null, null, { v: owed < 0 ? "Balance" : "Distribution", bold: true }, $(owed, true)],
