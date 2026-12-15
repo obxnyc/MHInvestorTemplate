@@ -215,9 +215,9 @@ t("the email carries the logo", () => both.includes(D.LOGO) && /<img/.test(both)
 t("one statement alone has no summary", () => !/Total distribution/.test(D.statementHtml(shbCC)));
 const txt = D.ownerEmailText("2026-11-01", "SHB Investments LLC", [shb1148, shbCC]);
 t("the plain-text version has both blocks", () => txt.includes("1148 Northside") && txt.includes("Cross Creek") && txt.includes("$908.78"));
-t("an entity set groups; an empty one is the payee alone", () =>
+t("an entity set groups; an empty one is the payee alone, by the name the owner is addressed by", () =>
   D.entityOf({ entity: "Beaga LLC", payee: "Beaga LLC — 412 Bank" }) === "Beaga LLC"
-  && D.entityOf({ entity: "  ", payee: "Rentham LLC — 800 cale" }) === "Rentham LLC — 800 cale");
+  && D.entityOf({ entity: "  ", payee: "Rentham LLC — 800 cale" }) === "Rentham LLC");
 
 t("dates in the sheet's several spellings are read", () =>
   ["2026-11-14", "11/1/2026", "09-11-2026", "September 28, 2026"].every((d) => D.readDate(d) !== null)
@@ -524,6 +524,40 @@ t("Rentham LLC under Individuals is Corporate", () => D.payGroup("Individuals", 
 t("a person stays an Individual", () => D.payGroup("Individuals", "Kristen Skill", null) === "Individuals");
 t("Cross Creek stays Cross Creek, LLC or not", () => D.payGroup("Cross Creek", "Habberstad Norse Ventures LLC — Cross Creek", null) === "Cross Creek");
 t("a name that merely contains the letters is not a company", () => D.payGroup("Individuals", "Allison Trustworthy", null) === "Individuals");
+
+/* Guaranteed rent is shown to an owner as plain rent (Cade, 15 Dec 2026). */
+{
+  const st = { month: "2026-12-01", payee: "Conor Dolan", title: "Conor Dolan - Cross Creek", lines: D.withGuarantee([
+    { label: "Mortgage - Lot 3119 Lady Cheryl Dr", cents: -34122 },
+    { label: "Monthly Rent - Lot 3121 Lady Cheryl Dr", cents: 114800, date: "2026-12-01" },
+    { label: "Mortgage - Lot 3121 Lady Cheryl Dr", cents: -34122 },
+  ], 125000) };
+  const html = D.ownerEmailHtml("2026-12-01", "Conor Dolan", [st]);
+  const text = D.ownerEmailText("2026-12-01", "Conor Dolan", [st]);
+  const xls = JSON.stringify(D.statementRows(st));
+  for (const [name, out] of [["email", html], ["plain text", text], ["Excel", xls]]) {
+    t(`the ${name} never says guaranteed or vacant`, () => !/guarant|vacant/i.test(out));
+    t(`the ${name} calls a home with no rent Monthly Rent, named as its other lines name it`, () => out.includes("Monthly Rent - Lot 3119 Lady Cheryl Dr"));
+  }
+  const shown = D.ownerLines(st.lines, st.month);
+  t("a top-up is folded into that home's own rent line", () => shown.filter((l) => /3121/.test(l.label) && l.cents > 0).length === 1 && shown.find((l) => /Rent - Lot 3121/.test(l.label)).cents === 125000);
+  t("what the owner sees adds up to the same as the statement", () => D.netCents(shown) === D.netCents(st.lines));
+}
+
+t("our checks say which homes collected no rent", () => {
+  const ls = D.withGuarantee([{ label: "Mortgage - Lot 3119 Lady Cheryl Dr", cents: -34122 }, { label: "Mortgage - Lot 3123 Lady Cheryl Dr", cents: -34122 }], 125000);
+  return D.checks("", ls).some((m) => /No rent collected on Lots 3119, 3123/.test(m));
+});
+t("and which were topped up", () => D.checks("", D.withGuarantee([{ label: "Monthly Rent - Lot 3104", cents: 114800 }, { label: "Mortgage - Lot 3104", cents: -34122 }], 125000)).some((m) => /Rent short on Lot 3104: topped up by \$102\.00/.test(m)));
+
+/* Our payee names never reach an owner. */
+t("Meg Larabee (1142) is addressed as Meg Larabee", () => D.ownerName("Meg Larabee (1142)") === "Meg Larabee");
+t("Andrew Habberstad — Cross Creek is addressed as Andrew Habberstad", () => D.ownerName("Andrew Habberstad — Cross Creek") === "Andrew Habberstad");
+t("Aldercrest (Colgate Trust) — Cross Creek is addressed as Aldercrest", () => D.ownerName("Aldercrest (Colgate Trust) — Cross Creek") === "Aldercrest");
+t("no statement heading carries our notes", () => {
+  const st = { month: "2026-12-01", payee: "Meg Larabee (1142)", title: "Meg Larabee - 1142 Northside Rd, Lots #1, #2", lines: [{ label: "Monthly Rent - Lot 1", cents: 155000 }] };
+  return [D.statementHtml(st), D.statementText(st), JSON.stringify(D.statementRows(st))].every((o) => !o.includes("(1142)") && o.includes("Meg Larabee"));
+});
 
 const failed = checks.filter(([, ok]) => !ok);
 for (const [name, ok, why] of checks) console.log(`${ok ? "ok  " : "FAIL"} ${name}${why ? ` -- ${why}` : ""}`);
