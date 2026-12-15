@@ -68,6 +68,9 @@ the sheet's own wording. Settled with the owner on 16 November 2026:
   Cross Creek", entity Meher Business Ventures (one email with his 1140
   statement); the statement was built from the sale terms ($341.22 mortgage,
   $45 fee, $375 lot rent a home). Ask Alex to make him a sheet.
+- Gabe Moskow's mother, Jackie Moskow (jackie.moskow@hotmail.com), is copied
+  on everything of his: Elizabeth City Property LLC (Lot 1, 125 Franklin) and
+  105 Twiddy LLC. It is on those payees' `cc_emails` (Cade, 15 Dec 2026).
 - Tidy Alex's wording on the way in with `tidyLabel` (lib/distribute.ts) and keep
   his own as `sheetLabel`: "Lots rent" is Lot Rent, "PC Quarterly" is Quarterly
   Pest Control, "Eli Watch" is Eli Wacht, spacing around dashes. He writes in his
