@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MonthPicker, RangeSummary, type Range } from "@/components/DistributionsRange";
 import {
-  rangeLabel, owedCents, checks, parseMoney, ownerEmailHtml, ownerEmailText, placeOf, laborLine, lotsIn, lineTotal, markupCents, markupable, vacantLots, netCents, shortDate, readDate, withGuarantee, isPestControl, pestMarkupPct, PEST_MIN_CENTS, reserveShortCents, reservesOf, subjectFor, monthLabel, usd, changeKindSays, type Line, type StatementInput, type Change,
+  rangeLabel, owedCents, checks, parseMoney, ownerEmailHtml, ownerEmailText, placeOf, laborLine, lotsIn, lineTotal, markupCents, markupable, vacantLots, netCents, shortDate, readDate, withGuarantee, isPestControl, pestMarkupPct, PEST_MIN_CENTS, payGroup, reserveShortCents, reservesOf, subjectFor, monthLabel, usd, changeKindSays, type Line, type StatementInput, type Change,
 } from "@/lib/distribute";
 
 /**
@@ -222,7 +222,7 @@ export default function DistributionsBoard() {
   const perCents = (data?.run?.perPaymentCents ?? 500000);
   // The Pay tab follows the same groups as the statements, so Corporate is paid and recorded together.
   const PAY_ORDER = ["Corporate", "Individuals", "Cross Creek"];
-  const groupRank = (st: Statement) => (PAY_ORDER.indexOf(st.source?.group ?? "") + 1) || 99;
+  const groupRank = (st: Statement) => (PAY_ORDER.indexOf(payGroup(st.source?.group, st.payee, st.entity)) + 1) || 99;
   const byOwner = statements.filter((st) => st.payments.length || (!st.hold && !st.notStarted && st.owedCents > 0 && st.source?.group !== "Test"))
     .map((st) => ({ st, owed: Math.max(0, st.owedCents), planned: st.plannedCents, paid: st.paidCents }))
     .sort((a, b) => groupRank(a.st) - groupRank(b.st) || (a.paid >= a.owed ? 1 : 0) - (b.paid >= b.owed ? 1 : 0) || a.st.payee.localeCompare(b.st.payee));
@@ -234,7 +234,7 @@ export default function DistributionsBoard() {
   }
 
   const needsLook = (s: Statement) => !s.notStarted && (s.versus.loud || s.checks.some((c) => !/carries into this month/.test(c)));
-  const groupOf = (s: Statement) => s.source?.group ?? "Other";
+  const groupOf = (s: Statement) => payGroup(s.source?.group, s.payee, s.entity);
   const FILTERS: [string, string, (s: Statement) => boolean][] = [
     ["all", "All", () => true],
     ["look", "Needs a look", needsLook],
@@ -536,9 +536,10 @@ export default function DistributionsBoard() {
                     <span className="tsnum">{byOwner.filter((o) => o.paid >= o.owed && o.owed > 0).length} of {byOwner.length} paid in full</span></div>
                   <div className="edrow edhead dbo"><span>Owner</span><span className="num">Owed</span><span className="num">Planned</span><span className="num">Paid</span><span className="num">Still to pay</span></div>
                   {byOwner.map(({ st, owed, planned, paid }, bi) => {
-                    const g = st.source?.group ?? "Other";
-                    const head = bi === 0 || (byOwner[bi - 1].st.source?.group ?? "Other") !== g
-                      ? <div className="dbogroup" key={`g-${g}`}>{g}<span>{byOwner.filter((o) => (o.st.source?.group ?? "Other") === g).length}</span></div> : null;
+                    const grp = (x: Statement) => payGroup(x.source?.group, x.payee, x.entity);
+                    const g = grp(st);
+                    const head = bi === 0 || grp(byOwner[bi - 1].st) !== g
+                      ? <div className="dbogroup" key={`g-${g}`}>{g}<span>{byOwner.filter((o) => grp(o.st) === g).length}</span></div> : null;
                     const left = owed - paid;
                     const off = planned !== owed;
                     const open = entering === st.id;
@@ -618,7 +619,7 @@ export default function DistributionsBoard() {
                         {[...rows].sort((x, y) => groupRank(x.s) - groupRank(y.s) || x.s.payee.localeCompare(y.s.payee)).map(({ pay, s }) => (
                           <li key={pay.id} className={pay.paidAt ? "paid" : ""}>
                             <button className="distwho" onClick={() => setOpenId(s.id)}>
-                              <strong>{s.payee}{pieceOf(pay.id, s)}</strong>{s.source?.group ? <small className="dpaygroup">{s.source.group}</small> : null}
+                              <strong>{s.payee}{pieceOf(pay.id, s)}</strong>{s.source?.group ? <small className="dpaygroup">{payGroup(s.source.group, s.payee, s.entity)}</small> : null}
                               <span className={`muted${s.versus.loud ? " distneg" : ""}`}>
                                 {s.versus.loud ? "Check the statement · " : ""}{s.versus.lastCents !== null ? `last month ${usd(s.versus.lastCents)} · ` : ""}arrives {day(pay.arrivesOn)}
                               </span>

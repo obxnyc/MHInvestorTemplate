@@ -359,6 +359,17 @@ export const tidyLabel = (s: string) => s
   .replace(/\s{2,}/g, " ")
   .trim();
 
+/* Which list a statement sits in. Alex files some companies under
+   Individuals -- Elizabeth City Property LLC's Lot 1 sheet is one -- so an
+   owner that is a company is Corporate whatever his list says. Cross Creek
+   and Test keep their own lists. */
+export const COMPANY = /\b(LLC|L\.L\.C\.|Inc|Corp|Corporation|Ltd|Trust|LP|LLP)\b\.?/i;
+export function payGroup(sheetGroup: string | null | undefined, payee: string, entity?: string | null): string {
+  const g = sheetGroup || "Other";
+  if (g === "Cross Creek" || g === "Test") return g;
+  return COMPANY.test(`${entity ?? ""} ${payee}`) ? "Corporate" : g;
+}
+
 export const isReserveLine = (l: Line) =>
   !l.removed && l.cents < 0 && (l.category === "Reserves" || /\breserves?\b/i.test(l.label));
 

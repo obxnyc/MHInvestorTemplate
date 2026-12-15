@@ -518,6 +518,13 @@ t("a date range is not split", () => D.tidyLabel("Cleaning - Labor 11/16-11/20 -
   }
 }
 
+/* A company is Corporate whatever list Alex filed it under (Cade, 15 Dec 2026). */
+t("Elizabeth City Property's Lot 1, filed under Individuals, is Corporate", () => D.payGroup("Individuals", "Elizabeth City Property — Lot 1 (Gabe Moscow)", "Elizabeth City Property LLC") === "Corporate");
+t("Rentham LLC under Individuals is Corporate", () => D.payGroup("Individuals", "Rentham LLC — 800 cale", null) === "Corporate");
+t("a person stays an Individual", () => D.payGroup("Individuals", "Kristen Skill", null) === "Individuals");
+t("Cross Creek stays Cross Creek, LLC or not", () => D.payGroup("Cross Creek", "Habberstad Norse Ventures LLC — Cross Creek", null) === "Cross Creek");
+t("a name that merely contains the letters is not a company", () => D.payGroup("Individuals", "Allison Trustworthy", null) === "Individuals");
+
 const failed = checks.filter(([, ok]) => !ok);
 for (const [name, ok, why] of checks) console.log(`${ok ? "ok  " : "FAIL"} ${name}${why ? ` -- ${why}` : ""}`);
 console.log(`\n${checks.length - failed.length}/${checks.length} distribution checks pass`);

@@ -40,7 +40,8 @@ the sheet's own wording. Settled with the owner on 16 November 2026:
 - Beaga LLC (513 Madrin, 412 Bank), 105 Twiddy LLC, Rentham LLC (800 Cale)
   and Elizabeth City Property LLC (125 Franklin, and Gabe Moskow's Lot 1) are
   **Corporate**, though Alex lists them under Individuals. Any payee whose
-  name ends in LLC is Corporate.
+  name or entity is a company (LLC, Inc, Corp, Ltd, Trust, LP) is Corporate --
+  the app does this itself (`payGroup`); Cross Creek keeps its own list.
 - The RNMK sheet has a second block, **Pines MHP** (30 homes), below the
   Northside one. It is its own statement, "RNMK Homes — Pines MHP", with
   entity RNMK Homes so both go in one email.
