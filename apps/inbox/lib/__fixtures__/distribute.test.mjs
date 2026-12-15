@@ -480,6 +480,26 @@ t("without the cap, RNMK is one payment", () => forOwner(D.planPayments(many, 25
   t("a cost that only mentions reserves in passing is not counted as income", () => D.reservesOf([{ label: "Reserve Withheld", cents: 5000 }], c).intoCents === 0);
 }
 
+/* Pest control never goes to an owner under $85 (Cade, 15 Dec 2026). */
+{
+  const pc = { label: "PC Quarterly - Lot 21", cents: -6500, merchant: "Allegiant PC", category: "Pest Control" };
+  const pct = D.pestMarkupPct(pc);
+  t("a $65 pest visit takes the markup that makes it exactly $85", () => D.lineTotal({ ...pc, markupPct: pct }) === -8500);
+  t("one hundredth of a percent less would fall short", () => D.lineTotal({ ...pc, markupPct: Math.round((pct - 0.01) * 100) / 100 }) > -8500);
+  t("a $65 pest visit is called out on the statement", () => D.checks("", [pc]).some((m) => /pest control is never less than \$85/.test(m)));
+  t("an $85 pest visit is not", () => !D.checks("", [{ ...pc, cents: -8500 }]).some((m) => /pest control/.test(m)));
+  t("a $65 visit marked up to $85 is not", () => !D.checks("", [{ ...pc, markupPct: pct }]).some((m) => /pest control/.test(m)));
+  t("a $65 line that is not pest control is left alone", () => !D.checks("", [{ label: "Supplies - Lot 21", cents: -6500 }]).some((m) => /pest control/.test(m)));
+  t("Allegiant on the merchant is pest control whatever the label says", () => D.isPestControl({ label: "Quarterly - Lot 4", cents: -6500, merchant: "Allegiant Pest Control" }));
+}
+/* Alex's wording, tidied; what he meant is unchanged. */
+t("Lots rent is Lot Rent", () => D.tidyLabel("Lots rent - Daniel Yi - Lot 21") === "Lot Rent - Daniel Yi - Lot 21");
+t("PC Quarterly is Quarterly Pest Control", () => D.tidyLabel("PC Quarterly - Lot 15") === "Quarterly Pest Control - Lot 15");
+t("a missing space around a dash is put back", () => D.tidyLabel("Lot Rent -Lot 3103 Lady Viola Dr") === "Lot Rent - Lot 3103 Lady Viola Dr");
+t("a double space goes", () => D.tidyLabel("Consultant Fee  - Lot 1") === "Consultant Fee - Lot 1");
+t("a hyphenated word is not split", () => D.tidyLabel("Re-key and per-home") === "Re-key and per-home");
+t("a date range is not split", () => D.tidyLabel("Cleaning - Labor 11/16-11/20 - Lot 10") === "Cleaning - Labor 11/16-11/20 - Lot 10");
+
 const failed = checks.filter(([, ok]) => !ok);
 for (const [name, ok, why] of checks) console.log(`${ok ? "ok  " : "FAIL"} ${name}${why ? ` -- ${why}` : ""}`);
 console.log(`\n${checks.length - failed.length}/${checks.length} distribution checks pass`);

@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MonthPicker, RangeSummary, type Range } from "@/components/DistributionsRange";
 import {
-  rangeLabel, owedCents, checks, parseMoney, ownerEmailHtml, ownerEmailText, placeOf, laborLine, lotsIn, lineTotal, markupCents, markupable, vacantLots, netCents, shortDate, readDate, withGuarantee, reserveShortCents, reservesOf, subjectFor, monthLabel, usd, changeKindSays, type Line, type StatementInput, type Change,
+  rangeLabel, owedCents, checks, parseMoney, ownerEmailHtml, ownerEmailText, placeOf, laborLine, lotsIn, lineTotal, markupCents, markupable, vacantLots, netCents, shortDate, readDate, withGuarantee, isPestControl, pestMarkupPct, PEST_MIN_CENTS, reserveShortCents, reservesOf, subjectFor, monthLabel, usd, changeKindSays, type Line, type StatementInput, type Change,
 } from "@/lib/distribute";
 
 /**
@@ -989,6 +989,11 @@ function StatementCard({ s, busy, act, onPreview, others, onOpen, sendSet, ccAll
             </button>
           </span>
           {anyMarkup ? <button className="btn" onClick={() => setRows(rows.map((r) => ({ ...r, pct: "" })))}>Clear markups</button> : null}
+          {/* Pest control is never less than $85: one press marks each short one up to it. */}
+          {rows.some((r) => !rowBad(r) && isPestControl(toLine(r)) && -lineTotal(toLine(r)) < PEST_MIN_CENTS)
+            ? <button className="btn" onClick={() => setRows(rows.map((r) => (!rowBad(r) && isPestControl(toLine(r)) && -lineTotal(toLine(r)) < PEST_MIN_CENTS
+                ? { ...r, pct: String(pestMarkupPct({ ...toLine(r), markupPct: 0 })) } : r)))}>Pest control to $85</button>
+            : null}
           <button className="btn" onClick={() => setLabor(!labor)}>Our labor</button>
           <button className="btn" onClick={() => setRows([...rows, { label: "", amount: "", side: "out", pct: "", category: "Adjustment", date: today() }])}>Add a charge</button>
           <button className="btn" onClick={() => setRows([...rows, { label: "", amount: "", side: "in", pct: "", category: "Adjustment", date: today() }])}>Add a credit</button>
