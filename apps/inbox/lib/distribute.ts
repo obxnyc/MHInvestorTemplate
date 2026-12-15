@@ -332,6 +332,33 @@ const ours = (l: Line) => OUR_CATEGORIES.includes(l.category ?? "");
 
 /** An expense line that puts money into the owner's reserves ("Reserve
  *  Withheld", "Reserve Fund"): it is not spent, it is held for them. */
+/* Pest control is charged to an owner at $85 at the least (Cade, 15
+   December 2026). Allegiant bills $65 a quarterly visit, and Alex's sheet
+   carries the $65 -- the difference is our markup. */
+export const PEST_MIN_CENTS = 8500;
+export const isPestControl = (l: Line) =>
+  !l.removed && l.cents < 0 && /\bpest\b|^PC\b|\bAllegiant\b/i.test(`${l.label} ${l.category ?? ""} ${l.merchant ?? ""}`);
+/** The smallest markup, to the hundredth of a percent, that takes this line to the minimum. */
+export const pestMarkupPct = (l: Line) => {
+  const base = -l.cents;
+  if (base <= 0 || base >= PEST_MIN_CENTS) return 0;
+  let pct = Math.ceil(((PEST_MIN_CENTS / base) - 1) * 10000) / 100;
+  while (base + Math.round(base * pct / 100) < PEST_MIN_CENTS) pct = Math.round((pct + 0.01) * 100) / 100;
+  return pct;
+};
+
+/* Alex writes in his second language, and the same slips come back every
+   month. Fixed on the way in, with his wording kept as sheetLabel so the
+   screen still shows what he wrote. */
+export const tidyLabel = (s: string) => s
+  .replace(/^Lots? rent\b/i, "Lot Rent")
+  .replace(/^PC Quarterly\b/i, "Quarterly Pest Control")
+  .replace(/\bEli Watch\b/g, "Eli Wacht")
+  .replace(/\bShanon costello\b/gi, "Shannon Costello")
+  .replace(/\s+-(?=\S)|(?<=\S)-\s+/g, " - ")
+  .replace(/\s{2,}/g, " ")
+  .trim();
+
 export const isReserveLine = (l: Line) =>
   !l.removed && l.cents < 0 && (l.category === "Reserves" || /\breserves?\b/i.test(l.label));
 
@@ -436,6 +463,9 @@ export function checks(title: string | null | undefined, lines: Line[], c: Carry
     out.push(`Last month ${money(c.previousOwedCents)} was owed and ${money(c.priorPaidCents)} was paid; the ${money(c.previousOwedCents - c.priorPaidCents)} difference carries into this month.`);
   }
   if (owed < 0) out.push(`Nothing to pay: the month comes out ${money(owed)}.`);
+  for (const l of lines.filter((x) => isPestControl(x) && -lineTotal(x) < PEST_MIN_CENTS)) {
+    out.push(`${l.label} is charged ${usd(-lineTotal(l))}; pest control is never less than ${usd(PEST_MIN_CENTS)}. A ${pestMarkupPct(l)}% markup brings it there.`);
+  }
   const res = reservesOf(lines, c);
   const short = reserveShortCents(c, lines);
   if (short !== null) {

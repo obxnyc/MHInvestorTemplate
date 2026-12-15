@@ -68,6 +68,14 @@ the sheet's own wording. Settled with the owner on 16 November 2026:
   Cross Creek", entity Meher Business Ventures (one email with his 1140
   statement); the statement was built from the sale terms ($341.22 mortgage,
   $45 fee, $375 lot rent a home). Ask Alex to make him a sheet.
+- Tidy Alex's wording on the way in with `tidyLabel` (lib/distribute.ts) and keep
+  his own as `sheetLabel`: "Lots rent" is Lot Rent, "PC Quarterly" is Quarterly
+  Pest Control, "Eli Watch" is Eli Wacht, spacing around dashes. He writes in his
+  second language and the same slips come back every month (Cade, 15 Dec 2026).
+- Pest control is charged to an owner at $85 at least. Allegiant bills $65 and
+  Alex often carries the $65: give any pest line under $85 the markup
+  `pestMarkupPct` gives (30.77% on $65). The statement also says so, and the
+  editor has a "Pest control to $85" button.
 - Check every amount cell is a number. December's RNMK 1140 sheet had the text
   `${rents[l]:,}.00` in all twenty rent cells -- a broken template -- and the
   parser read each as $0.00. Only the revenue subtotal was right; it went in as
