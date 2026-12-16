@@ -161,6 +161,10 @@ export default function OwnerScreen({ ownerId }: { ownerId: string }) {
   /** Set once from the first sale, so re-rendering does not overwrite
    *  what somebody has typed. */
   const [seeded, setSeeded] = useState(false);
+  /** Set when a saved deal named no home this owner actually has, so the
+   *  screen can say why every box is suddenly ticked. */
+  const [restaled, setRestaled] = useState(false);
+  const [rechecked, setRechecked] = useState(false);
 
   const load = useCallback(async () => {
     setAsking(true);
@@ -335,6 +339,34 @@ export default function OwnerScreen({ ownerId }: { ownerId: string }) {
     setPicked(Object.fromEntries(homes.map((h) => [h.saleId, true])));
     setSeeded(true);
   }, [seeded, owner, asking, draftRead, houseRead, house, homes]);
+
+  /* A SAVED DEAL THAT NAMES NO HOME MUST NOT LEAVE THE PAGE INERT.
+   *
+   * "I don't see where RNMK can sign the documents like the other
+   * investors can." Every button was dead because the deal picked
+   * f0cafc38..., which is the UNIT's id, and homes are chosen by their
+   * SALE's id -- so nothing matched, no documents were drawn, and the
+   * screen said none of that. It simply sat there with Download and Send
+   * greyed out, which reads as the feature missing rather than as a deal
+   * pointing at nothing.
+   *
+   * The restore marks the screen seeded, so the ordinary "tick them all"
+   * never ran to correct it. It runs here instead, and only for `picked`
+   * -- the terms somebody typed are not touched.
+   *
+   * The discriminator is exact. Unticking every box leaves the saleIds in
+   * place against `false`, so a deliberate none still NAMES these homes
+   * and is left alone. A deal that names not one of them -- stale ids, or
+   * none at all because it was saved before the sale was recorded -- is
+   * not a choice anybody made. */
+  useEffect(() => {
+    if (rechecked || !draftRead || asking || !homes.length) return;
+    const known = new Set(homes.map((h) => h.saleId));
+    if (Object.keys(picked).some((k) => known.has(k))) { setRechecked(true); return; }
+    setPicked(Object.fromEntries(homes.map((h) => [h.saleId, true])));
+    setRestaled(true);
+    setRechecked(true);
+  }, [rechecked, draftRead, asking, homes, picked]);
 
   const chosen = useMemo(
     () => homes.filter((h) => picked[h.saleId]), [homes, picked]);
@@ -945,6 +977,13 @@ export default function OwnerScreen({ ownerId }: { ownerId: string }) {
       {papers && (
         <>
           <div className="papersetup noprint">
+            {restaled && (
+              <p className="parkhint">
+                The saved deal didn&rsquo;t name any of these homes, so all{" "}
+                {homes.length} {homes.length === 1 ? "is" : "are"} ticked.
+                Untick anything these papers are not for.
+              </p>
+            )}
             <p className="parkhint">
               {forPapers.length === 0 && <>Nothing on the deal yet — </>}
               {homes.length > 0 && <>{chosen.length} of {homes.length} ticked</>}
