@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { kindOf } from "@/lib/property";
 import { supabaseServer, requireStaff } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { layRow, clamp, angleOf } from "@/lib/park";
@@ -154,8 +155,21 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
       const c = middle(countyRing)!;
       plan = {
         centre: c, rows: [], fence: countyRing, fenceFrom: "county",
-        pin: county!.ref ?? undefined, address: county!.address ?? undefined,
-        naming: "lot", size: { width: 4.88, length: 18.29 },
+        pin: county!.ref ?? undefined,
+        /* WHAT THE LOT WILL BE FILED UNDER HAS TO BE WHAT THE UNIT IS
+           CALLED. Units on a one-home property are labelled with the
+           property's own name; the county's address string carries the
+           city, state and zip as well, and `place` matches labels
+           exactly. A near-match is the fault that left The Retreat's
+           sixty drags saving nothing. */
+        address: (kindOf(property.kind ?? "").holds === "one"
+          ? (property.name ?? county!.address)
+          : county!.address) ?? undefined,
+        /* A property that holds ONE home has no lot numbers to give --
+           the address is the home. Anything that holds many is a park,
+           where "Lot 7" is what a lease is filed under. */
+        naming: kindOf(property.kind ?? "").holds === "one" ? "address" : "lot",
+        size: { width: 4.88, length: 18.29 },
         bearing: 0, homeTurn: 0, padSpacing: 14, pairGap: 34, streetGap: 60,
         countFrom: "west",
       };

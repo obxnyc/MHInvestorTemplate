@@ -94,6 +94,79 @@ t("every kind answers the question at all", () =>
   "a kind added without it reads as false, which is the old wrong answer "
 + "arriving by omission");
 
+/* ------------------------------------- one home has no lot number at all
+ *
+ * "I don't want this to be confusing for our data entry people, this unit is
+ * going to be 127 Cherokee Park because it doesn't have a separate address
+ * from the land."
+ *
+ * The drawing screen filed his pad as "127 Cherokee Park Rd, Elizabeth City,
+ * NC 27909 Lot 1" while the unit carrying the RNMK sale is called "127
+ * Cherokee Park Rd". `place` matches labels EXACTLY, so the pad he dragged
+ * tied to nothing -- the same near-match that left The Retreat's sixty drags
+ * saving nothing. */
+/* parkplan.ts imports ./footprint, which a data: URL cannot resolve, and
+   its module body builds RETREAT out of SINGLE_WIDE -- so the import is
+   replaced by stand-ins rather than simply stripped, which would leave the
+   module throwing on evaluation before a single check ran. `filedAs` is
+   pure string work and touches none of them. */
+const planSrc = readFileSync(join(lib, "parkplan.ts"), "utf8")
+  .replace(/^import\b[\s\S]*?from\s*"\.\/footprint";/m,
+    "const SINGLE_WIDE = { width: 4.88, length: 18.29 };"
+    + "const footprint = () => [];"
+    + "const degreesPerMetre = () => ({ lat: 1, lng: 1 });"
+    + "const bearingOf = () => 0; const metresBetween = () => 0;");
+const { filedAs } = await import("data:text/javascript," + encodeURIComponent(
+  ts.transpileModule(planSrc, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText));
+
+const CHEROKEE = { naming: "address", address: "127 Cherokee Park Rd" };
+
+t("THE FAULT: one home is filed under its address, with no lot number", () =>
+  filedAs(CHEROKEE, "1", "127 Cherokee Park Rd") === "127 Cherokee Park Rd",
+  "it was `<address> Lot 1`, which matched no unit, so the pad tied to "
++ "neither the sale nor the lease it exists to open");
+
+t("and the label cannot creep back into it", () =>
+  filedAs(CHEROKEE, "7", "whatever") === "127 Cherokee Park Rd"
+  && filedAs(CHEROKEE, "", "") === "127 Cherokee Park Rd",
+  "whatever number somebody types, there is still only one home here");
+
+t("a park still files under its lot number", () =>
+  filedAs({ naming: "lot", address: "1140 Northside Rd" }, "02", "x")
+    === "1140 Northside Rd Lot 02",
+  "correcting the new case must not take the numbering off every park -- "
++ "the stripping-the-obvious-part fault");
+
+t("a house-numbered street is still house-numbered", () =>
+  filedAs({ naming: "street" }, "3113", "Lady Viola Dr") === "3113 Lady Viola Dr",
+  "Cross Creek's lots ARE house numbers");
+
+t("with no address to use it falls back to a number, not to nothing", () =>
+  filedAs({ naming: "address", address: "  " }, "1", "x") === "Lot 1",
+  "a lot filed under the empty string matches no unit at all, which is "
++ "worse than a lot number nobody wanted");
+
+t("the route chooses by what the property holds", () =>
+  /holds === "one" \? "address" : "lot"/.test(planApi),
+  "a park has lot numbers; a house on its own parcel does not");
+
+t("and files a one-home lot under the property NAME", () =>
+  /holds === "one"[\s\S]{0,120}property\.name/.test(planApi),
+  "units on a one-home property are labelled with the property's name; "
++ "the county's address string carries city, state and zip too, and an "
++ "exact-match lookup does not care that they are nearly the same");
+
+t("the screen does not offer a lot number where there is none", () => {
+  const screen = readFileSync(
+    join(lib, "..", "components", "ParkScreen.tsx"), "utf8")
+    .replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
+  return /naming !== "address" && \(/.test(screen)
+      && /naming === "address"/.test(screen);
+}, "a box asking for a lot number on a single house invites somebody to "
+ + "invent one, and an invented number matches no unit");
+
 /* ---------------------------------------------------------------- report */
 
 let failed = 0;

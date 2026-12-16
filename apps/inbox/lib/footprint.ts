@@ -168,3 +168,40 @@ export function half(angle: number): number {
   const r = Math.round(a * 10) / 10;
   return r >= 179.9 || r < 0.1 ? 0 : r;
 }
+
+/**
+ * A size somebody is halfway through typing.
+ *
+ * "I'm not able to change the width for the double wide ... I was trying to
+ * clear it and write 28."
+ *
+ * The Wide and Long boxes are controlled by the size that has been APPLIED,
+ * and the handler refused anything under four feet -- a rule this file's own
+ * notes argued for, because a pad of no width is a pad nobody can find
+ * again. It is the right rule about what to apply and the wrong rule about
+ * what to SHOW. Clearing the box gives "", which reads as 0, which is under
+ * four, so nothing was applied, the state never changed, and React put the
+ * old number straight back. The same happens to the "2" of 28. Every route
+ * to a two-digit number passes through a value the guard refuses, so a
+ * double-wide could not be typed at all.
+ *
+ * So the two questions are separated. The box shows what was typed; only a
+ * real measurement is applied. A half-typed box that is abandoned falls back
+ * to the applied value, which is what `blur` is for at the call site.
+ *
+ * `apply` is null for empty, for rubbish, and for anything outside the
+ * bounds -- the caller keeps its old size and keeps showing `show`.
+ */
+export function sizeTyped(
+  text: string, min = 4, max = 200,
+): { show: string; apply: number | null } {
+  const show = text;
+  const trimmed = text.trim();
+  if (trimmed === "") return { show, apply: null };
+  // Number("12abc") is NaN, but Number(" ") is 0 and Number("1e3") is 1000 --
+  // so the digits are checked rather than trusting the coercion.
+  if (!/^\d{1,3}(\.\d+)?$/.test(trimmed)) return { show, apply: null };
+  const v = Number(trimmed);
+  if (!Number.isFinite(v) || v < min || v > max) return { show, apply: null };
+  return { show, apply: v };
+}

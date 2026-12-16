@@ -9,7 +9,7 @@ import { builtInFor, filedAs, layOut, countOf, fitTargets, fitFromTaps,
 import { sameStreet, placeFromRoads, parkAround, orientedBox, fitInside, inRing, placeOn,
          type Shape, type Road } from "@/lib/osm";
 import { layRows, reachTo, backRoad, streetLine } from "@/lib/rows";
-import { degreesPerMetre, middleOfRing, footprint, SINGLE_WIDE }
+import { degreesPerMetre, middleOfRing, footprint, SINGLE_WIDE, sizeTyped }
   from "@/lib/footprint";
 
 /**
@@ -1129,6 +1129,12 @@ export default function ParkScreen({ propertyId }: { propertyId: string }) {
    */
   const laid = useMemo(() => layOut(plan), [plan]);
   const padLaid = pad ? laid.find((h) => h.id === pad.id) ?? null : null;
+  /** What the size boxes are SHOWING while somebody types, which is not
+   *  the size that has been applied. See `sizeTyped`. */
+  const [typed, setTyped] = useState<{
+    at: string; width?: string; length?: string;
+  }>({ at: "" });
+
   const padRow = pad
     ? plan.rows.find((r) => r.street === pad.street && r.numbers.includes(pad.label))
       ?? null
@@ -1141,6 +1147,11 @@ export default function ParkScreen({ propertyId }: { propertyId: string }) {
   })();
   const padTurn = padRow?.turn ?? plan.homeTurn ?? 0;
   const padSize = padRow?.size ?? plan.size;
+
+  /** Which pad the half-typed size below belongs to. Keyed, so choosing a
+   *  different home does not inherit the digits left in somebody else's
+   *  box -- the text is about one pad, not about the panel. */
+  const padKey = pad ? `${pad.street}\u0000${pad.label}` : "";
 
   /** The chosen home's row, changed. */
   function reshape(change: Partial<Pick<PlanRow, "turn" | "size">>) {
@@ -1997,7 +2008,10 @@ export default function ParkScreen({ propertyId }: { propertyId: string }) {
         {pad && (
           <aside className="lotcard movecard">
             <header>
-              <h2>Lot {pad.label}</h2>
+              {/* One home on its own parcel has no lot number, so it is
+                  not called one. */}
+              <h2>{plan.naming === "address" ? (plan.address ?? pad.filed)
+                                             : `Lot ${pad.label}`}</h2>
               <button type="button" className="x" onClick={() => setSelected(null)}
                       aria-label="Close">×</button>
             </header>
@@ -2040,29 +2054,49 @@ export default function ParkScreen({ propertyId }: { propertyId: string }) {
                           onClick={() => reshape({ turn: padTurn + 5 })}>+</button>
                 </div>
 
+                {/* THE BOX SHOWS WHAT WAS TYPED; ONLY A MEASUREMENT IS
+                    APPLIED. Both were one thing before, and because
+                    every route to a two-digit number passes through a
+                    value the four-foot floor refuses -- "" when the box
+                    is cleared, "2" on the way to 28 -- the keystroke was
+                    swallowed and the old number put straight back. A
+                    double-wide could not be typed at all. On blur the
+                    local text is dropped, so a half-typed box falls back
+                    to the size that is actually applied. */}
                 <div className="movetwo">
                   <label>
                     Wide (ft)
-                    <input inputMode="numeric" value={feet(padSize.width)}
+                    <input inputMode="numeric"
+                           value={typed.at === padKey && typed.width !== undefined
+                             ? typed.width : String(feet(padSize.width))}
                            onChange={(e) => {
-                             const v = Number(e.target.value);
-                             // A field cleared on the way to a new number
-                             // reads as zero, and a pad of no width is a
-                             // pad nobody can find again.
-                             if (v >= 4 && v <= 200) {
-                               reshape({ size: { ...padSize, width: metres(v) } });
+                             const { show, apply } = sizeTyped(e.target.value);
+                             setTyped((t) => ({
+                               at: padKey, width: show,
+                               length: t.at === padKey ? t.length : undefined,
+                             }));
+                             if (apply !== null) {
+                               reshape({ size: { ...padSize, width: metres(apply) } });
                              }
-                           }} />
+                           }}
+                           onBlur={() => setTyped((t) => ({ ...t, width: undefined }))} />
                   </label>
                   <label>
                     Long (ft)
-                    <input inputMode="numeric" value={feet(padSize.length)}
+                    <input inputMode="numeric"
+                           value={typed.at === padKey && typed.length !== undefined
+                             ? typed.length : String(feet(padSize.length))}
                            onChange={(e) => {
-                             const v = Number(e.target.value);
-                             if (v >= 4 && v <= 200) {
-                               reshape({ size: { ...padSize, length: metres(v) } });
+                             const { show, apply } = sizeTyped(e.target.value);
+                             setTyped((t) => ({
+                               at: padKey, length: show,
+                               width: t.at === padKey ? t.width : undefined,
+                             }));
+                             if (apply !== null) {
+                               reshape({ size: { ...padSize, length: metres(apply) } });
                              }
-                           }} />
+                           }}
+                           onBlur={() => setTyped((t) => ({ ...t, length: undefined }))} />
                   </label>
                 </div>
 
@@ -2081,6 +2115,12 @@ export default function ParkScreen({ propertyId }: { propertyId: string }) {
                 )}
               </div>
             )}
+            {/* NOT OFFERED WHERE THERE IS NOTHING TO NUMBER. A box asking
+                for a lot number on a single house invites somebody to
+                invent one, and a pad filed under an invented number
+                matches no unit -- so the sale and the lease it is meant
+                to tie to are not there. */}
+            {plan.naming !== "address" && (
             <form className="movenumber"
                   onSubmit={(e) => { e.preventDefault(); void renumber(pad, renaming); }}>
               <label htmlFor="lotno">Lot number</label>
@@ -2092,6 +2132,7 @@ export default function ParkScreen({ propertyId }: { propertyId: string }) {
                 Rename
               </button>
             </form>
+            )}
             <p className="movesay">
               {pad.filed} — what a sale or a lease is filed under.
             </p>

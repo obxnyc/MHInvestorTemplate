@@ -132,7 +132,17 @@ export type Plan = {
    * Defaults to "street", because that is what every park described
    * before this field existed was.
    */
-  naming?: "street" | "lot";
+  /** How a lot on this property is named.
+   *
+   *  "street" -- the number IS a house number: "3113 Lady Viola Dr".
+   *  "lot"    -- a numbered pad inside a park: "<address> Lot 7".
+   *  "address" -- THE HOME HAS NO ADDRESS SEPARATE FROM THE LAND. One
+   *      house on its own parcel: 127 Cherokee Park Rd is the land AND
+   *      the home, so a lot number invents a distinction that does not
+   *      exist. "I don't want this to be confusing for our data entry
+   *      people, this unit is going to be 127 Cherokee Park because it
+   *      doesn't have a separate address from the land." */
+  naming?: "street" | "lot" | "address";
   /** The park's own address, when the lots are numbered within it.
    *  "1140 Northside Rd" -- so a lot is filed as that plus "Lot 1". */
   address?: string;
@@ -217,6 +227,19 @@ export type Plan = {
  * file as "3124 Lady Viola Dr".
  */
 export function filedAs(plan: Plan, label: string, street: string): string {
+  /* One home on one parcel: what it is filed under is the address, and
+     the label is not part of it. Falls through to the numbered form when
+     there is no address to use, because "Lot 1" beats an empty string --
+     a lot filed under nothing matches no unit at all. */
+  if (plan.naming === "address") {
+    const at = (plan.address ?? "").trim();
+    // With no address there is nothing address-shaped to file under, so it
+    // takes the numbered form -- NOT the street form below, which on a
+    // property with no street name collapses to the bare label. "Lot 1"
+    // beats "1", and both beat the empty string: a lot filed under nothing
+    // matches no unit at all.
+    return at ? at : `Lot ${label}`;
+  }
   if (plan.naming === "lot") {
     const at = (plan.address ?? "").trim();
     return at ? `${at} Lot ${label}` : `Lot ${label}`;
