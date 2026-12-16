@@ -27,19 +27,32 @@ export type KindSpec = {
   holds: "one" | "few" | "many";
   /** What its dwellings are called, singular and plural. */
   unitWord: [string, string];
-  /** Whether the home on a dwelling may belong to the resident. Only ever true
-   *  in a park: everywhere else we own the building by definition. */
+  /** Whether the home standing on this land may belong to somebody else.
+   *
+   *  This said "only ever true in a park: everywhere else we own the building
+   *  by definition", and on 16 December 2026 that stopped being true. 127
+   *  Cherokee Park Rd was bought for the LAND; the 2004 Fleetwood on it was
+   *  sold to RNMK Homes LLC, who pay $500 a month in lot rent for the ground
+   *  under their own house. A single-family address can now hold an
+   *  investor's home exactly as a park lot does.
+   *
+   *  NOTHING READS THIS FLAG -- it is declared here and used nowhere, which
+   *  is why the sentence above could go on being wrong without anything
+   *  breaking. It is corrected rather than deleted because the next person
+   *  deciding "can an investor own a home here?" would otherwise read the old
+   *  comment and believe it; a wrong statement nothing executes is still a
+   *  wrong statement somebody acts on. */
   homesCanBeTheirs: boolean;
 };
 
 export const KINDS: Record<Kind, KindSpec> = {
   sfh: {
     label: "Single-family home", prefix: "SFH", color: "#3E6BB0",
-    holds: "one", unitWord: ["home", "homes"], homesCanBeTheirs: false,
+    holds: "one", unitWord: ["home", "homes"], homesCanBeTheirs: true,
   },
   mh: {
     label: "Mobile home", prefix: "MH", color: "#2E8B68",
-    holds: "one", unitWord: ["home", "homes"], homesCanBeTheirs: false,
+    holds: "one", unitWord: ["home", "homes"], homesCanBeTheirs: true,
   },
   duplex: {
     label: "Duplex", prefix: "DUP", color: "#B0863A",
@@ -59,7 +72,7 @@ export const KINDS: Record<Kind, KindSpec> = {
   },
   lot: {
     label: "Lot", prefix: "LOT", color: "#8595AC",
-    holds: "one", unitWord: ["lot", "lots"], homesCanBeTheirs: false,
+    holds: "one", unitWord: ["lot", "lots"], homesCanBeTheirs: true,
   },
 };
 

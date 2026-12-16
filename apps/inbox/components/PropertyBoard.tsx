@@ -504,13 +504,36 @@ export default function PropertyBoard(
                       </button>
                       {/* The picture answers "which one is lot 34", which no
                           list ever will. */}
-                      {/* The plan, not the pin map. A park is drawn from its
-                          own streets; the aerial-backed version is for a
-                          single house where the pin IS the answer. */}
+                      {/* HOW MANY HOMES IT HOLDS IS NOT WHETHER IT CAN BE
+                          DRAWN. This used to send anything but a park to the
+                          aerial pin map, on the reasoning that for a single
+                          house "the pin IS the answer" -- true while a house
+                          and its land were one thing we owned.
+
+                          127 Cherokee Park Rd is not that. The land is ours
+                          and the HOME on it belongs to RNMK, who pay lot rent
+                          on it like any investor in a park. A home that is
+                          somebody else's asset standing on our ground is a
+                          rectangle whose position matters, whoever holds the
+                          deed to the field -- so it gets the screen that
+                          draws the parcel, puts the home on it, and opens the
+                          owner behind it. Economically this is a park with
+                          one lot, and it is drawn like one.
+
+                          The same shape this file keeps a list of: a question
+                          answered by a narrower one that happened to agree
+                          until the business changed. */}
                       <a className="mini"
-                         href={`/properties/${p.id}/${kindOf(p.kind).holds === "many" ? "plan" : "map"}`}>
-                        Map of {kindOf(p.kind).holds === "many" ? "the lots" : "it"}
+                         href={`/properties/${p.id}/plan`}>
+                        Map of {kindOf(p.kind).holds === "many" ? "the lots" : "the home"}
                       </a>
+                      {/* Nothing is taken away: the aerial, which was all a
+                          single house ever had, keeps its own way in. */}
+                      {kindOf(p.kind).holds !== "many" && (
+                        <a className="mini" href={`/properties/${p.id}/map`}>
+                          Aerial photo
+                        </a>
+                      )}
                       {canDelete && (
                         <button className="mini danger" disabled={busy}
                                 onClick={() => setConfirming({
