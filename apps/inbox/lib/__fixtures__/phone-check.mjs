@@ -60,6 +60,10 @@ const SIGNED_IN = [
   ["desk", "/calls"],
   // Owner distributions: a table and a side panel, read on a phone as often as not.
   ["desk", "/distributions"],
+  // Buying: the county owner list and the leads worked off it. Cards with a
+  // row of figures, a filter strip and an expanding panel of forms -- all
+  // things that have gone off the side of a 320px phone before.
+  ["desk", "/buying"],
   // The day's trail, with a route on it: the stand-in has a morning of pings.
   ["desk", "/trail?staff=11111111-1111-1111-1111-111111111111"],
 ];

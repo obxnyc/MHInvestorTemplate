@@ -4222,3 +4222,51 @@ button.edrow.dbo:hover{background:var(--sunk)}
 /* A newer build is live than the one this tab is running. */
 .newversion{display:flex;align-items:center;justify-content:center;gap:.8rem;flex-wrap:wrap;padding:.55rem 1rem;
   background:var(--warn-soft);color:var(--ink);border-bottom:1px solid var(--hair);font-size:.9rem;font-weight:600}
+
+/* ---------------------------------------------------------------------------
+   Buying: owners to call, and where each one has got to.
+
+   Every colour here is a token, so each one has a partner that moves with the
+   theme. A literal is an ink that does not move, which is how twenty-two
+   primary buttons came out at 2.5:1 after dark.
+   --------------------------------------------------------------------------- */
+.buyhead{font-size:.82rem;text-transform:uppercase;letter-spacing:.06em;
+  color:var(--muted);margin:1.6rem 0 .5rem}
+.buyfilter{margin-bottom:.8rem}
+.buyname{background:none;border:0;text-align:left;cursor:pointer;
+  color:var(--ink);font:inherit;min-width:0;
+  /* A name is the way into the card, so it is a target a thumb can hit:
+     unpadded it measured 157x23 and the floor on a phone is 30. */
+  padding:.35rem 0;min-height:2rem;display:inline-flex;align-items:center}
+.buyname:hover .leadwho{color:var(--accent)}
+.buystar{background:none;border:0;cursor:pointer;margin-left:auto;
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:2.2rem;min-height:2.2rem;
+  font-size:1.15rem;line-height:1;color:var(--faint)}
+.buystar[aria-pressed="true"]{color:var(--warn)}
+.buypost{margin:.55rem 0 0;color:var(--ink-2);font-size:.85rem}
+/* Its own class rather than widening `.leadtel`, which the leasing screen
+   shares: a number you ring from the phone in your hand is a target, and at
+   16px tall it was not one. */
+.buytel a{display:inline-flex;align-items:center;min-height:2rem;padding:.2rem 0}
+.buynote{margin:.45rem 0 0;color:var(--muted);font-size:.85rem;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.buyacts{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.75rem 0 0}
+.buyacts .leadwait{margin-left:auto}
+.buypanel{margin:.8rem 0 0;padding-top:.6rem;border-top:1px solid var(--hair)}
+/* `.rowform` styles input and select to the full width of the column and
+   stopped at textarea, so the notes box came out at the browser's default
+   twenty columns inside a grid cell it did not fill. */
+.rowform textarea{min-width:0;width:100%;padding:.4rem .55rem;border:1px solid var(--hair);
+  border-radius:7px;background:var(--card);color:var(--ink);font:inherit;resize:vertical}
+.buylog{list-style:none;margin:.7rem 0 0;padding:0;display:grid;gap:.45rem}
+.buylog li{display:flex;align-items:baseline;gap:.45rem;flex-wrap:wrap;
+  background:var(--sunk);border-radius:8px;padding:.4rem .55rem}
+.buywhen{color:var(--muted);font-size:.78rem}
+.buysaid{flex:1 1 14rem;min-width:0;font-size:.88rem;color:var(--ink);white-space:pre-wrap}
+.buysites{margin:.7rem 0 0;font-size:.85rem;color:var(--ink-2)}
+.buysites summary{cursor:pointer;color:var(--muted);font-size:.8rem}
+.buysites ul{list-style:none;margin:.4rem 0 0;padding:0;display:grid;gap:.15rem;
+  max-height:14rem;overflow-y:auto}
+.buypages{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;margin:1rem 0 2rem;
+  color:var(--muted);font-size:.85rem}

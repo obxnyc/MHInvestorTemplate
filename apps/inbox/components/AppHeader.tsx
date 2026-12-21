@@ -56,6 +56,11 @@ export default function AppHeader(
         { href: "/projects", label: "Projects" },
         { href: "/properties", label: "Properties" },
         { href: "/leasing", label: "Leasing" },
+        // What we are trying to buy. Beside Properties because it is the same
+        // subject one step earlier, and ON the header rather than behind a
+        // typed URL -- the acquisitions tables sat in the schema for months
+        // with no screen, which is the same half-shipped as Jobs was.
+        { href: "/buying", label: "Buying" },
         { href: "/owners", label: "Investors", under: [
           { href: "/owners", label: "Investors" },
           // Everybody's money: only the two roles the page itself lets in.

@@ -2389,3 +2389,79 @@ layout checks all passed on the broken page.** The thing he could actually
 see had to be measured directly: every cell in a row must share one bottom
 edge. Looking at the rendered picture is what found that; reading the
 measurements a second time would not have.
+
+### The CRM that was all data and no door
+
+"Does the app have a place where i can track new leads of potential
+houses/properties we are trying to buy/cold calling/built in crm" — and the
+answer was almost yes. `mhp_owners` held **3,575 North Carolina park owners**
+with mailing address, parcels, acres, assessed value and an out-of-state
+flag; `mhp_parcels` held 6,267 county parcels; and `mhp_leads`, `mhp_touches`,
+`brokers`, `broker_listings`, `broker_touches` and `acquisition_settings` were
+all there, all empty, with stage and touch-kind constraints already written.
+**Not one line of TypeScript referenced any of them.** The sourcing was done
+and the working end was never built.
+
+So `/buying` is the door: the owners being worked, sorted by what is owed
+soonest, and the county list behind them to find more. It is on the header,
+because the lesson of Jobs is that a screen nobody can reach is the same as
+no screen.
+
+**`mhp_owners` had row level security turned OFF, and `anon` held SELECT,
+INSERT, UPDATE, DELETE and TRUNCATE on it.** The anon key is in the browser
+bundle by definition, so 3,575 owners' names and addresses were readable by
+anyone who opened the page source, and the table was emptiable by the same
+person. Every other acquisitions table had been given RLS and an office
+policy. The one with the data in it was missed — and nothing would ever have
+said so, because the app reads it with the service role and works either way.
+**A table with no policy and no screen is a hole nobody trips over.** 077
+closes it, and asks afterwards whether it closed rather than taking the
+absence of an error as an answer.
+
+`mhp_leads.owner_key` is deliberately **not** a foreign key: the owner table
+is bulk-loaded and will be reloaded, and a cascade would take the stage, the
+phone number and the notes with it. So the route asks whether the owner
+exists instead — a lead filed against a mistyped key is one no screen will
+ever show again, which from the chair is indistinguishable from the save
+having failed.
+
+**Three functions asked one question three ways, and the screen said so.**
+The park that had said no sat at the top of the call list flagged *Overdue*,
+while the count in the heading beside it said one call was owed and meant a
+different row. The sort asked "has this date passed", the badge asked the
+same, and the count asked "is a call owed". Each was defensible alone.
+`dueFor` is the one function now and all three read it; settled stages sink
+below even the untouched owners. **None of the fifty-two checks found this.
+Looking at the rendered page did.**
+
+What the county records actually contain, since reading them cost a round
+each: `earliest_sale` is free text and **1/1/1900 is the register's shrug**,
+not a date — print it and an owner has held the park for 126 years; 1,467 rows
+say nothing. `mail_city` sometimes carries the whole tail
+("BLOOMFIELD HILLS MI 48301-1722") with `mail_state` and `mail_zip` as empty
+strings, so joining the four fields gives a trailing ", , ". `sites` is a pipe
+list whose entries are often just a comma.
+
+Two traps the harness itself taught:
+
+**The obvious fault was a no-op.** `dueOf` compares YYYY-MM-DD as strings, and
+a check written against "somebody swapped that for `new Date(d) < new
+Date(today)`" passes with the fault applied — both parse to UTC midnight and
+sort identically. The fault that is real is reading the CLOCK instead of the
+argument, and only a day far from the real one can ask it: past relative to
+the `today` handed in, future relative to now. Same family as the
+assistance-animal rule and the rate rule.
+
+**`leads.ts` was the wrong name and the Write tool did not stop me**, because
+nothing by that name existed. `leads-pull.ts` did, it is about people wanting
+to RENT, and it already exports a type called `Lead` — one letter from
+`leaks.ts` on the other side. Renamed to `buying.ts` with `BuyLead`. The rule
+in this file is "check a file does not exist before writing a new one"; the
+rule it needed is **look at the names NEXT to the one you are about to use.**
+
+And the one the phone found: `.buyname`, `.buystar` and the `tel:` link
+measured 157x23, 28x21 and 92x16 — all under the 30px floor, all invisible to
+every other check. `phone-check.mjs` now loads `/buying`, and
+`stub-supabase.mjs` carries four owners and three leads, interleaved so the
+wrong answer is a different answer: an overdue live one, a starred one with
+nothing owed, a settled one a month "overdue", and one nobody has touched.

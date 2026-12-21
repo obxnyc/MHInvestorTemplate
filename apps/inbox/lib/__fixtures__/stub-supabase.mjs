@@ -530,6 +530,63 @@ const TABLES = {
       reasked_at: null },
   ],
   notes: [], teams: [], markets: [],
+  /* Buying: county park owners and the leads worked off them.
+     One of each state the screen has to draw, because a fixture that gives
+     one of everything cannot tell two answers apart -- an overdue call, a
+     starred one with nothing owed, a park we said no to, and an owner nobody
+     has touched. Plus the two shapes the real loader wrote: a mailing city
+     that holds its own state and zip with the fields beside it empty, and the
+     register's 1/1/1900 placeholder for "no sale on file". Made-up names. */
+  mhp_owners: [
+    { key: "k-late", owner: "PINEHURST MHC LLC", owner2: null,
+      mail_address: "118 MARKET ST", mail_city: "RALEIGH", mail_state: "NC",
+      mail_zip: "27601", parcels: 48, acres: 22.4, assessed_value: 1840000,
+      counties: "Harnett", strong: true, out_of_state: false,
+      earliest_sale: "09/2019", lat: 35.35, lon: -78.84,
+      sites: "12 PINE CT,  | 14 PINE CT,  | ,  ",
+      by_use: false, by_owner: true, by_legal: false, by_subdiv: false },
+    { key: "k-star", owner: "WESTVIEW PARTNERS LP", owner2: null,
+      mail_address: "6400 TELEGRAPH RD STE 2000",
+      mail_city: "BLOOMFIELD HILLS MI 48301-1722", mail_state: "", mail_zip: "",
+      parcels: 96, acres: 51.2, assessed_value: 4120000,
+      counties: "Burke", strong: true, out_of_state: true,
+      earliest_sale: "1/1/1900 12:00:00 AM", lat: 35.74, lon: -81.68,
+      sites: "200 WEST VIEW DR,  ", by_use: true, by_owner: false,
+      by_legal: false, by_subdiv: false },
+    { key: "k-dead", owner: "HOLLAND, MARGUERITE", owner2: "HOLLAND, R T",
+      mail_address: "41 OAK DR", mail_city: "HICKORY", mail_state: "NC",
+      mail_zip: "28601", parcels: 11, acres: 6.1, assessed_value: 390000,
+      counties: "Catawba", strong: false, out_of_state: false,
+      earliest_sale: "", lat: 35.73, lon: -81.34, sites: "",
+      by_use: false, by_owner: false, by_legal: true, by_subdiv: false },
+    { key: "k-cold", owner: "BRANCHWOOD ESTATES INC", owner2: null,
+      mail_address: "900 CENTRE AVE", mail_city: "CHARLOTTE", mail_state: "NC",
+      mail_zip: "28202", parcels: 132, acres: 74.8, assessed_value: 6650000,
+      counties: "Cabarrus", strong: true, out_of_state: false,
+      earliest_sale: "03/2014", lat: 35.41, lon: -80.58,
+      sites: "1 BRANCH LN,  | 3 BRANCH LN,  ",
+      by_use: true, by_owner: true, by_legal: false, by_subdiv: false },
+  ],
+  mhp_leads: [
+    { owner_key: "k-late", stage: "talking", starred: false,
+      next_touch: iso(now - 6 * 24 * 3600e3).slice(0, 10), phone: "+19195550144",
+      email: "office@example.com", notes: "Wants a number by the new year.",
+      updated_at: iso(now - 2 * 24 * 3600e3), updated_by: null },
+    { owner_key: "k-star", stage: "researching", starred: true, next_touch: null,
+      phone: null, email: null, notes: null,
+      updated_at: iso(now - 9 * 24 * 3600e3), updated_by: null },
+    { owner_key: "k-dead", stage: "dead", starred: false,
+      next_touch: iso(now - 40 * 24 * 3600e3).slice(0, 10), phone: null, email: null,
+      notes: "Not selling.", updated_at: iso(now - 30 * 24 * 3600e3), updated_by: null },
+  ],
+  mhp_touches: [
+    { id: 1, owner_key: "k-late", kind: "call", body: "Left a message.",
+      at: iso(now - 20 * 24 * 3600e3), by: null },
+    { id: 2, owner_key: "k-late", kind: "letter", body: null,
+      at: iso(now - 45 * 24 * 3600e3), by: null },
+    { id: 3, owner_key: "k-dead", kind: "call", body: "Said no.",
+      at: iso(now - 32 * 24 * 3600e3), by: null },
+  ],
   /* Owner distributions: one month, three groups, and one of each state the
      screen has to show -- a statement that needs a look (title and lines
      disagree), one with nothing to pay, one with no email, one paid, one
