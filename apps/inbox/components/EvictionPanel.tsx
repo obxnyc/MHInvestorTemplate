@@ -327,7 +327,7 @@ export default function EvictionPanel({ c, step, owner, reload, onBack }: {
             <ul className="jplines">
               {past.notices.map((n) => (
                 <li key={n.id}>{[n.status, n.filing].filter(Boolean).join(": ") || "Notice"}
-                  {n.url && <> <a href={n.url} target="_blank" rel="noreferrer">Stamped copy</a></>}
+                  {n.url && <> <a className="evcopy" href={n.url} target="_blank" rel="noreferrer">Stamped copy</a></>}
                   <small>{longWhen(n.at)}</small></li>
               ))}
             </ul>

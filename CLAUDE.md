@@ -2563,3 +2563,19 @@ error, and the rent texts would go on.
 
 No lawyer has read any of it. The $136 filing fee is from the company's own
 receipt of 1 December 2026; the courts' help page still said $96.
+
+### Seven places across the top, whatever is built next
+
+"i dont want the top bar getting too crowded" (28 December 2026). Cade chose
+**Group by area**: Home, Messages, Maintenance, Tenants, Properties,
+Investors, Crew. Settings and Record are under the initials at the top right.
+**A new screen goes in the menu of the area it belongs to**, in `lib/nav.ts`,
+never beside the seven; `nav.test.mjs` fails on an eighth. `who` on each page
+must say what the page's own redirect says, and the test reads the pages and
+compares, because the bar used to offer field staff screens that sent them
+back to the inbox.
+
+A menu with one page left for somebody is shown as that page by its own name,
+so **Tenants reads "Leasing" for the office**, who are not offered Evictions. On a
+phone a tap on a heading opens its menu; with a mouse, hovering opens it and a
+click goes to the first page.
