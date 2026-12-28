@@ -238,6 +238,15 @@ t("the thread offers the ticket that is there before a new one", () => {
     && /ticketId=\{data\.jobs/.test(bare(read("components/ThreadPane.tsx")));
 });
 
+{
+  const desk = bare(read("components/MaintenanceDesk.tsx")), panel = bare(read("components/JobPanel.tsx"));
+  t("the list follows the open job to the tab it moved to",
+    () => /if \(openTab\) setTab\(openTab\); \}, \[open, openTab\]\)/.test(desk));
+  t("a day on a ticket nobody has is not shown as a visit",
+    () => /Boolean\(job\.vendorId \|\| job\.staffId\) && Boolean\(visitAt\(job\)\)/.test(panel));
+  t("a form that is open says it is not saved", () => /className="unsaved"/.test(panel) && /\["been", "later", "done", "date"\]/.test(panel));
+}
+
 for (const [n, ok] of checks) console.log(`${ok ? "  ok " : "FAIL "} ${n}`);
 const bad = checks.filter(([, ok]) => !ok).length;
 console.log(bad ? `\n${bad} of ${checks.length} failed` : `\nall ${checks.length} hold`);

@@ -4420,7 +4420,7 @@ button.edrow.dbo:hover{background:var(--sunk)}
 .jplog li{padding-left:.8rem;border-left:2px solid var(--hair);font-size:.89rem;
   overflow-wrap:anywhere}
 .jplog small{display:block;color:var(--muted);font-size:.77rem}
-.jpnote{display:flex;gap:.5rem;margin-top:.8rem}
+.jpnote{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.8rem}
 .jpnote input{flex:1 1 auto;min-width:0}
 .stepbox .unplaced{margin:0}
 .jobwhen{margin:.8rem 0;font-size:.95rem}
@@ -4442,6 +4442,9 @@ button.edrow.dbo:hover{background:var(--sunk)}
   .jpurg{margin-left:2.9rem}
 }
 .openjobs>.oh{margin:0;padding:.5rem 1.1rem 0;font-size:.76rem;font-weight:700;color:var(--muted)}
+.unsaved{display:inline-block;margin-left:.6rem;padding:.12rem .5rem;border-radius:99px;
+  background:var(--warn-soft);color:var(--warn);font-size:.74rem;font-weight:700;vertical-align:middle}
+.jpnote .stepwhy{flex-basis:100%;margin:0}
 .wrongbox{display:block;width:100%;margin:.4rem 0 .5rem;padding:.5rem .65rem;border:1px solid var(--hair);
   border-radius:10px;background:var(--card);color:var(--ink);font:inherit;font-size:.9rem}
 .jplog .linkbtn+span{display:block}
