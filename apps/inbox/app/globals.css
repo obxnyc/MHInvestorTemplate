@@ -4424,7 +4424,7 @@ button.edrow.dbo:hover{background:var(--sunk)}
 .jplog li{padding-left:.8rem;border-left:2px solid var(--hair);font-size:.89rem;
   overflow-wrap:anywhere}
 .jplog small{display:block;color:var(--muted);font-size:.77rem}
-.jpnote{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.8rem}
+.jpnote{display:flex;flex-wrap:wrap;gap:.5rem;margin:.8rem 0}
 .jpnote input{flex:1 1 auto;min-width:0}
 .stepbox .unplaced{margin:0}
 .jobwhen{margin:.8rem 0;font-size:.95rem}
@@ -4455,3 +4455,33 @@ button.edrow.dbo:hover{background:var(--sunk)}
 /* Two answers to one question, each big enough to press with a thumb. */
 .beenask{display:flex;flex-wrap:wrap;align-items:center;gap:.2rem 1rem}
 .beenask .linkbtn{min-height:2rem}
+
+/* ---- collections: the same desk as maintenance, with money on it ---- */
+.drmoney{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rentsums{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem}
+.rentsums div{padding:.6rem .75rem;border-radius:10px;background:var(--sunk)}
+.rentsums dt{font-size:.78rem;color:var(--muted)}
+.rentsums dd{margin:.1rem 0 0;font-size:1.05rem;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.planlist{list-style:none;margin:0;padding:0}
+.planlist li{display:flex;flex-wrap:wrap;gap:.2rem 1rem;padding:.5rem 0;border-bottom:1px solid var(--hair-2);font-size:.92rem}
+.planlist li span:first-child{flex:0 0 7rem}
+.planlist b{flex:0 0 6rem;font-variant-numeric:tabular-nums}
+.planlist .missed span:last-child{color:var(--crit);font-weight:700}
+.planlist .kept span:last-child{color:var(--tn);font-weight:700}
+.planask{display:flex;flex-wrap:wrap;gap:0 1rem}
+.planask .steplab{flex:1 1 9rem;min-width:0}
+.planask .steplab input,.planask .steplab select{width:100%}
+.planedit{margin:.8rem 0 0;padding-left:1.4rem;display:grid;gap:.45rem}
+.planedit li>input{max-width:calc(50% - .5rem)}
+.planedit li>input+input{margin-left:.5rem}
+.retcard+.retcard{margin-top:1rem;padding-top:1rem;border-top:1px solid var(--hair)}
+.retcard select{max-width:100%}
+.retmodes{display:grid;gap:.2rem}
+.retmodes label,.textlist label{display:flex;gap:.7rem;align-items:flex-start;padding:.5rem 0;min-height:2.6rem;cursor:pointer}
+.retmodes input,.textlist input,.wordtick input{flex:none;width:1.15rem;height:1.15rem;margin:.15rem 0 0}
+.retmodes small,.textlist small{display:block;color:var(--muted);font-size:.82rem}
+.textlist{list-style:none;margin:0;padding:0;font-size:.9rem}
+.textlist li{border-bottom:1px solid var(--hair-2)}
+.wordrow{padding:.8rem 0;border-bottom:1px solid var(--hair-2);font-size:.9rem}
+.wordtick{display:flex;gap:.6rem;align-items:center;min-height:2.2rem}
+.jobpanel summary{cursor:pointer;padding:.45rem 0;font-size:.88rem;color:var(--accent)}

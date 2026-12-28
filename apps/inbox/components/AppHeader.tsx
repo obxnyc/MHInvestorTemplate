@@ -53,6 +53,8 @@ export default function AppHeader(
 
            Next to Messages, because that is where tickets come from. */
         { href: "/jobs", label: "Maintenance" },
+        // Who is behind on rent. Beside Maintenance: the two desks one person runs.
+        { href: "/collections", label: "Collections" },
         { href: "/projects", label: "Projects" },
         { href: "/properties", label: "Properties" },
         { href: "/leasing", label: "Leasing" },

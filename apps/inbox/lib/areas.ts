@@ -33,6 +33,10 @@ export const AREAS = {
     label: "Buying & acquisitions",
     paths: ["/buying", "/api/buying"],
   },
+  collections: {
+    label: "Rent collections",
+    paths: ["/collections", "/api/collections"],
+  },
 } as const;
 
 export type Area = keyof typeof AREAS;

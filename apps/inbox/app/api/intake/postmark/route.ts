@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
 import { routeEmail, parseCourtFiling, isCourtFilingEmail, type RawEmail } from "@/lib/parse-email";
 import { ingest, ingestCourtFiling } from "@/lib/intake";
+import { supabaseAdmin } from "@/lib/supabase-admin";
+import { isReturnsEmail } from "@/lib/returns";
+import { fileReport } from "@/lib/returns-sync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,7 +43,13 @@ type PostmarkInbound = {
   HtmlBody?: string;
   MessageID?: string;
   Headers?: { Name: string; Value: string }[];
+  Attachments?: { Name?: string; Content?: string; ContentType?: string }[];
 };
+
+/** Postmark's spam check says whether the sender's own signature held. A From
+ *  line is only what somebody typed, and this one can move money in the books. */
+const signedBySender = (p: PostmarkInbound) => (p.Headers ?? [])
+  .some((h) => h.Name.toLowerCase() === "x-spam-tests" && /\bDKIM_VALID_AU\b/.test(h.Value));
 
 /**
  * Inbound email via Postmark, which needs no DNS changes at all.
@@ -81,6 +90,23 @@ export async function POST(req: Request) {
   // Court filings never become conversations -- see ingestCourtFiling().
   if (isCourtFilingEmail(mail)) {
     return NextResponse.json(await ingestCourtFiling(parseCourtFiling(mail)));
+  }
+
+  // Zego's list of payments the bank sent back. Not a conversation either.
+  if (isReturnsEmail(from, mail.subject)) {
+    const db = supabaseAdmin();
+    const files = (p.Attachments ?? []).filter((a) => a.Content && /\.xlsx?$/i.test(a.Name ?? ""));
+    if (!files.length) {
+      await db.from("return_reports").insert({ source: "email", problems: ["Zego's email arrived without its report attached."] });
+      return NextResponse.json({ ok: true, found: 0 });
+    }
+    let found = 0, added = 0;
+    for (const a of files) {
+      const r = await fileReport(db, new Uint8Array(Buffer.from(a.Content!, "base64")),
+        { source: "email", by: null, trusted: signedBySender(p) });
+      found += r.found; added += r.added;
+    }
+    return NextResponse.json({ ok: true, found, added });
   }
 
   const item = routeEmail(mail);

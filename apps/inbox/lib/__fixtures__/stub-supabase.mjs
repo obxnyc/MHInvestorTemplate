@@ -174,6 +174,16 @@ const CALLS = [
         { who: "caller", at: 15, text: "Yeah, there's a soft spot in the bathroom floor by the tub." }] }] }),
 ];
 
+const DAY = 86400e3;
+const onDay = (n) => iso(now + n * DAY).slice(0, 10);
+/** Somebody's rent as last read, and a payment the bank sent back. */
+const RENT = (id, name, place, cents, due, o = {}) => ({ rm_tenant_id: id, name, place, rm_status: "Current", contact_id: null,
+  balance_cents: cents, upcoming_cents: 0, charges: cents ? [{ due: onDay(due), cents }] : [], read_at: iso(now - 20 * 60e3), texts_off: false,
+  paid_up_at: null, contacts: { phone: `+12525550${id}` }, ...o });
+const RETURNED = (txn, tenant, resident, cents, o) => ({ txn, rm_tenant_id: tenant, resident, cents, paid_on: onDay(-6), account: "", property: "Oak Hollow",
+  reason: "Reversal (Return)", code: "R01", bank: "1111", books_why: null, reversed_on: null, fee_cents: null, rm_payment_id: null, entry_at: null,
+  entry_done_at: null, entry_problem: null, settled_at: null, settled_how: null, checked_at: iso(now), trusted: true, ...o });
+
 /** A work order with every column the maintenance screen asks for. */
 const WO = (o) => ({ detail: null, trade_id: null, assigned_vendor: null, assigned_tech: null,
   scheduled_for: null, due_at: null, follow_up_at: null, finding: null, completed_at: null, cost_cents: null, invoice_ref: null, source_message: null,
@@ -472,6 +482,48 @@ const TABLES = {
                  address: "1140 Northside Rd, Elizabeth City NC" } },
       owners: { id: "ow1", name: "Oak Ridge Holdings" } },
   ],
+  /* LATE RENT, invented people. One in each state the screen has a next step
+     for, so "sorts by who needs somebody" and "sorts by who owes most" are
+     different lists: the biggest balance is the one keeping to a plan. */
+  collection_settings: [{ id: true, policy: {}, enabled: ["before_due", "due_today", "last_day", "late", "follow_up", "promise_eve", "promise_missed"],
+    auto_send: false, send_hour: 9, sending: false, wording: {}, returns_mode: "off", nsf_fee_cents: 3500 }],
+  collection_pulls: [{ id: 1, at: iso(now - 20 * 60e3), ok: true, partial: false, tenants: 5, owing: 4 }],
+  return_reports: [{ id: 1, at: iso(now - 3 * 3600e3), source: "email", found: 2, added: 2, problems: [] }],
+  collection_accounts: [
+    RENT(901, "Dana Whitlock", "Oak Hollow · Lot 4", 0, -27, { upcoming_cents: 90000, paid_up_at: iso(now - 9 * DAY) }),
+    RENT(902, "Theo Marsh", "Oak Hollow · Lot 11", 125000, -27),
+    RENT(903, "Rosa Lindqvist", "18 Millrace Ln", 98000, -27),
+    RENT(904, "Priya Raman", "Oak Hollow · Lot 22", 240000, -57),
+    RENT(905, "Owen Castellane", "7 Juniper Ct", 110000, -27),
+    RENT(907, "Nora Penfield", "211 Juniper Ct", 70000, -27, { contact_id: "ct2", contacts: { phone: "+19105550114" } }),
+    RENT(906, "Mara Sullivan", "Oak Hollow · Lot 2", 0, -27, { paid_up_at: iso(now - 4 * DAY) }),
+  ],
+  collection_plans: [
+    { id: "pl1", rm_tenant_id: 904, made_at: iso(now - 12 * DAY), balance_at_cents: 320000, state: "on_track", ended_at: null },
+    { id: "pl2", rm_tenant_id: 905, made_at: iso(now - 9 * DAY), balance_at_cents: 110000, state: "on_track", ended_at: null },
+  ],
+  collection_promises: [
+    { id: "pp1", plan_id: "pl1", rm_tenant_id: 904, amount_cents: 80000, due_on: onDay(-5) },
+    { id: "pp2", plan_id: "pl1", rm_tenant_id: 904, amount_cents: 80000, due_on: onDay(9) },
+    { id: "pp3", plan_id: "pl1", rm_tenant_id: 904, amount_cents: 80000, due_on: onDay(23) },
+    { id: "pp4", plan_id: "pl1", rm_tenant_id: 904, amount_cents: 80000, due_on: onDay(37) },
+    { id: "pp5", plan_id: "pl2", rm_tenant_id: 905, amount_cents: 55000, due_on: onDay(-1) },
+    { id: "pp6", plan_id: "pl2", rm_tenant_id: 905, amount_cents: 55000, due_on: onDay(13) },
+  ],
+  collection_readings: [{ id: 1, rm_tenant_id: 904, at: iso(now - 6 * DAY), cents: 240000 }],
+  collection_events: [
+    { id: "ce1", rm_tenant_id: 902, at: iso(now - 2 * DAY), kind: "note", body: "Called. Starts a new job in January and will ring back Friday.", staff: { full_name: "Dana Reese" } },
+  ],
+  collection_texts: [], text_optouts: [],
+  rent_demands: [
+    { id: "rd1", rm_tenant_id: 903, served_on: onDay(-14), method: "hand", amount_cents: 98000, body: "You owe $980.00 in past-due rent.",
+      voided_at: null, who: { full_name: "Dana Reese" } },
+  ],
+  payment_returns: [
+    RETURNED("900000001", 901, "Dana Whitlock", 90000, { books: "standing", rm_payment_id: 5001 }),
+    RETURNED("900000002", null, "Lee Farrow", 65000, { books: "unchecked" }),
+    RETURNED("900000003", 905, "Owen Castellane", 55000, { books: "reversed", reversed_on: onDay(-20), paid_on: onDay(-24), fee_cents: 3500 }),
+  ],
   /* THE OWNER'S OWN SCREENSHOT, as rows: a colleague's thread from twenty
      hours ago, and a text that arrived just now. They were rendered as two
      stacked lists, so the twenty-hour-old one sat on top. A fixture where
@@ -485,7 +537,7 @@ const TABLES = {
     { id: "ct3", phone: "email:rm:issue:251", full_name: "Marie Dossantos",
       party: "current_tenant", language: null, unit_id: null, units: null,
       email: null },
-    { id: "ct2", phone: "+19105550114", full_name: "Nora Penfield",
+    { id: "ct2", phone: "+19105550114", full_name: "Nora Penfield", rm_tenant_id: 907,
       party: "tenant", language: null, unit_id: null, units: null },
     /* Two people we send work to, of two trades, so "offers the one who does
        this" and "offers everybody" are different lists. One has a number and
@@ -956,6 +1008,8 @@ createServer((req, res) => {
         rows = rows.filter((r) => !shut.has(String(r[k])));
         continue;
       }
+      const over = /^gt\.(-?\d+)$/.exec(v);
+      if (over) { rows = rows.filter((r) => Number(r[k]) > Number(over[1])); continue; }
       // An exact name in any case, which is the only way it is asked here.
       const like = /^ilike\.([^%*]*)$/.exec(v);
       if (like) {
