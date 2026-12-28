@@ -32,7 +32,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
 
   const iso = new Date(at).toISOString();
   const { data: job, error } = await db.from("work_orders")
-    .update({ scheduled_for: iso, status: "scheduled" })
+    .update({ scheduled_for: iso, follow_up_at: null, status: "scheduled" })
     .eq("id", String(jobId ?? "")).eq("assigned_vendor", vendor.id)
     .in("status", ["new", "assigned", "accepted", "scheduled", "in_progress", "needs_parts"])
     .select("id, summary, detail, conversation_id").maybeSingle();

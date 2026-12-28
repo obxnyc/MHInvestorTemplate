@@ -37,7 +37,7 @@ const job = (o = {}) => ({
   id: "a", summary: "Back door sticks", detail: null, status: "new", urgency: 3,
   tradeId: null, unitId: "u1", propertyId: "p1", marketId: "m1", where: "116 Tiff Ln",
   vendorId: null, staffId: null, who: null, scheduledFor: null, dueAt: null,
-  createdAt: at(-48), completedAt: null, assignedAt: null, partsAt: null,
+  createdAt: at(-48), completedAt: null, assignedAt: null, partsAt: null, followUpAt: null, finding: null,
   tenantToldAt: null, conversationId: "c1", threadOpen: true, ...o });
 const step = (o) => D.nextStep(job(o), NOW);
 const David = { vendorId: "v1", who: "David" };
@@ -86,6 +86,37 @@ t("one from yesterday is", () => step({ ...David, status: "scheduled", scheduled
 t("parts wait, then are asked about",
   () => step({ ...David, status: "needs_parts", partsAt: at(-24) }).tab === "waiting"
      && step({ ...David, status: "needs_parts", partsAt: at(-24 * 6) }).need === "parts");
+const out1 = { ...David, status: "in_progress" };
+t("been out and not finished is under way, and says when to ask",
+  () => { const x = step({ ...out1, followUpAt: at(20) });
+    return x.tab === "waiting" && /not finished yet\. Follow up Tue, Dec 29/.test(x.say); });
+t("the morning it falls due it is the office's again",
+  () => step({ ...out1, followUpAt: at(-1) }).need === "follow"
+     && /Follow up with David/.test(step({ ...out1, followUpAt: at(-1) }).say));
+t("a reminder counts before anybody has been, and while waiting on a part",
+  () => step({ ...David, status: "assigned", assignedAt: at(-90), followUpAt: at(5) }).tab === "waiting"
+     && step({ ...David, status: "needs_parts", partsAt: at(-24), followUpAt: at(-1) }).need === "follow");
+t("a finished repair is never followed up", () => step({ ...David, status: "done", completedAt: at(-900), followUpAt: at(-1) }).tab === "done");
+t("a day to go back is waited for, then asked about",
+  () => /going back/.test(step({ ...out1, scheduledFor: at(20) }).say)
+     && step({ ...out1, scheduledFor: at(20) }).tab === "waiting"
+     && /due back/.test(step({ ...out1, scheduledFor: at(-20) }).say));
+t("the tenant is told somebody came, and no day is made up",
+  () => { const s = D.tenantDraft(job(out1), "Tammy"); return /has been out/.test(s) && !/day,/.test(s); });
+{
+  const route = bare(read("app/api/jobs/[id]/step/route.ts"));
+  const been = route.slice(route.indexOf('case "been"'), route.indexOf('case "done"'));
+  t("saying somebody has been texts nobody", () => been.length > 400 && !/textVendor|pushToStaff|jobsLink/.test(been));
+  t("it clears the day that has passed, or the job goes straight back to asking",
+    () => /scheduled_for: back, due_at: null, follow_up_at: follow/.test(been));
+  t("a job with no day to go back must have a day to ask", () => /if \(!back && \(!follow/.test(been));
+  t("what was wrong and the cost are never required while it is out", () => !/finding|cost/i.test(been));
+  for (const act of ["assign", "schedule", "parts", "done", "reopen", "unassign"]) {
+    const part = route.slice(route.indexOf(`case "${act}": {`) + 6).split(/\n    case "/)[0];
+    t(`${act} clears the reminder`, () => /follow_up_at: null/.test(part));
+  }
+  t("and is only taken from the state it was read in", () => /\.eq\("status", job\.status\)/.test(been));
+}
 const fixed = { ...David, status: "done", completedAt: at(-2) };
 t("a finished repair asks for the tenant to be told", () => step(fixed).need === "wrap");
 t("and stops once they have been", () => step({ ...fixed, tenantToldAt: at(-1) }).tab === "done");

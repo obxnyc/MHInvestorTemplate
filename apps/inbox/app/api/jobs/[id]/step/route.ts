@@ -19,6 +19,7 @@ const day = (iso: string) => new Date(iso).toLocaleString("en-US", {
   timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric",
   hour: "numeric", minute: "2-digit",
 });
+const dayOnly = (iso: string) => day(iso).replace(/, [^,]*$/, "");
 const LEVEL: Record<number, string> = {
   1: "Emergency", 2: "Urgent", 3: "Normal", 4: "When convenient", 5: "Whenever",
 };
@@ -48,7 +49,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const db = supabaseAdmin();
 
   const { data: job, error: readError } = await (await supabaseServer()).from("work_orders")
-    .select("id, summary, detail, status, unit_id, conversation_id, source_message, created_at, assigned_vendor, assigned_tech, scheduled_for, due_at, trade_id, reported_photos, completion_photos")
+    .select("id, summary, detail, status, unit_id, conversation_id, source_message, created_at, assigned_vendor, assigned_tech, scheduled_for, due_at, follow_up_at, trade_id, reported_photos, completion_photos")
     .eq("id", id).maybeSingle();
   if (readError) return no(readError.message, 500);
   if (!job) return no("That job is not there any more.", 404);
@@ -60,6 +61,23 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   };
   const text = (k: string) => String(b[k] ?? "").trim();
   const ok = (extra: Record<string, unknown> = {}) => NextResponse.json({ ok: true, ...extra });
+  /** Whoever the request names as having gone. Null when it names nobody,
+   *  and undefined when the person it names is not on file. */
+  const named = async () => {
+    const kind = b.toKind, toId = text("toId");
+    if (!toId || (kind !== "staff" && kind !== "contact")) return null;
+    const { data } = kind === "contact"
+      ? await db.from("contacts").select("full_name, company")
+          .eq("id", toId).eq("party", "vendor").maybeSingle()
+      : await db.from("staff").select("full_name").eq("id", toId).maybeSingle();
+    if (!data) return undefined;
+    return {
+      name: (data.full_name || (data as { company?: string | null }).company || "Someone") as string,
+      patch: { assigned_vendor: kind === "contact" ? toId : null,
+               assigned_tech: kind === "staff" ? toId : null,
+               ...(text("tradeId") ? { trade_id: text("tradeId") } : {}) },
+    };
+  };
   const shut = CLOSED.includes(job.status);
   const action = String(b.action ?? "");
 
@@ -94,12 +112,15 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       const before = {
         assigned_vendor: job.assigned_vendor, assigned_tech: job.assigned_tech,
         status: job.status, scheduled_for: job.scheduled_for, trade_id: job.trade_id,
+        due_at: job.due_at, follow_up_at: job.follow_up_at,
       };
       let claim = db.from("work_orders").update({
         assigned_vendor: kind === "contact" ? toId : null,
         assigned_tech: kind === "staff" ? toId : null,
         trade_id: tradeId || null,
-        scheduled_for: when, status: when ? "scheduled" : "assigned",
+        scheduled_for: when, follow_up_at: null, status: when ? "scheduled" : "assigned",
+        /* A day that has gone by is not a day they are going. */
+        ...(job.due_at && Date.parse(job.due_at) < Date.now() ? { due_at: null } : {}),
       }).eq("id", id).eq("status", job.status);
       claim = job.assigned_vendor ? claim.eq("assigned_vendor", job.assigned_vendor)
         : claim.is("assigned_vendor", null);
@@ -141,7 +162,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
     case "unassign": {
       const err = await save({ assigned_vendor: null, assigned_tech: null,
-        scheduled_for: null, status: "new" });
+        scheduled_for: null, follow_up_at: null, status: "new" });
       if (err) return no(err, 500);
       await logJob(db, id, "unassigned", "Taken off whoever had it", by);
       return ok({ said: "Nobody has it now." });
@@ -151,7 +172,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       const when = instant(b.when);
       if (!when) return no("Pick a day and time.");
       if (!job.assigned_vendor && !job.assigned_tech) return no("Choose who goes first.");
-      const err = await save({ scheduled_for: when, status: "scheduled" });
+      const err = await save({ scheduled_for: when, follow_up_at: null, status: "scheduled" });
       if (err) return no(err, 500);
       await logJob(db, id, "scheduled", `Visit set for ${day(when)}`, by);
       return ok({ said: `Set for ${day(when)}.` });
@@ -160,10 +181,64 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     case "parts": {
       const what = text("note");
       /* The visit is over; a new one is set when the part arrives. */
-      const err = await save({ status: "needs_parts", scheduled_for: null, due_at: null });
+      const err = await save({ status: "needs_parts", scheduled_for: null, due_at: null, follow_up_at: null });
       if (err) return no(err, 500);
       await logJob(db, id, "parts", what ? `Waiting on parts: ${what}` : "Waiting on parts", by);
       return ok({ said: "Marked as waiting on parts." });
+    }
+
+    case "been": {
+      /* ARRANGED BY PHONE, GONE ONCE, NOT FINISHED. Who went and what day are
+         said in one press, whether or not the job was ever given to them
+         here. Nobody is texted. */
+      const back = instant(b.back);
+      if (back === undefined) return no("That is not a date.");
+      if (back && Date.parse(back) < Date.now()) return no("The day they go back has to be still to come.");
+      const went = instant(b.went);
+      if (went === undefined) return no("That is not a date.");
+      if (went && Date.parse(went) > Date.now()) return no("That day has not happened yet. Set it as the visit instead.");
+
+      /* Either they are going back, or somebody has to ask. A job with
+         neither is one nobody hears about again. */
+      const follow = back ? null : instant(b.followUp);
+      if (follow === undefined) return no("That is not a date.");
+      if (!back && (!follow || Date.parse(follow) < Date.now())) return no("Pick a day to follow up.");
+
+      const person = await named();
+      if (person === undefined) return no("They are not on file any more. Refresh and pick again.", 404);
+      if (!person && !job.assigned_vendor && !job.assigned_tech) return no("Say who went.");
+
+      const { data: took, error } = await db.from("work_orders")
+        .update({ ...person?.patch, status: "in_progress", scheduled_for: back, due_at: null, follow_up_at: follow })
+        .eq("id", id).eq("status", job.status).select("id");
+      if (error) return no(error.message, 500);
+      if (!took?.length) return no("Somebody just changed this job. Take another look.", 409);
+
+      const note = text("note");
+      const had = person ? null : job.assigned_vendor
+        ? (await db.from("contacts").select("full_name, company").eq("id", job.assigned_vendor).maybeSingle()).data
+        : (await db.from("staff").select("full_name").eq("id", job.assigned_tech).maybeSingle()).data;
+      const name = person?.name ?? had?.full_name ?? (had as { company?: string | null } | null)?.company ?? "They";
+      if (person) await logJob(db, id, "vendor_told", `${person.name} has it, told directly`, by);
+      const story = [`${name} went${went ? ` ${dayOnly(went)}` : ""}. Not finished yet.`, note,
+        follow && `Follow up ${dayOnly(follow)} if we hear nothing.`].filter(Boolean).join(" ");
+      if (!(await logJob(db, id, "started", story, by))) {
+        return no("The job is marked as under way, but its history was not saved.", 500);
+      }
+      if (back) await logJob(db, id, "scheduled", `${name} is going back ${day(back)}`, by);
+      return ok({ said: back ? `Under way. Going back ${day(back)}.` : `Under way. This comes back to Needs you ${dayOnly(follow!)}.` });
+    }
+
+    case "follow": {
+      /* A reminder to the office. It tells nobody outside it. */
+      const on = instant(b.on);
+      if (!on || Date.parse(on) < Date.now()) return no("Pick a day that is still to come.");
+      if (!job.assigned_vendor && !job.assigned_tech) return no("Choose who goes first.");
+      const err = await save({ follow_up_at: on });
+      if (err) return no(err, 500);
+      await logJob(db, id, "note",
+        [text("note"), `Follow up ${dayOnly(on)} if we hear nothing.`].filter(Boolean).join(" "), by);
+      return ok({ said: `This comes back to Needs you ${dayOnly(on)}.` });
     }
 
     case "done": {
@@ -180,25 +255,22 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       if (when && Date.parse(when) > Date.now() + 6e4) {
         return no("That day has not happened yet. Set it as the visit instead.");
       }
-      const kind = b.toKind, toId = text("toId");
-      let who: Record<string, unknown> = {}, name = "";
-      if (toId && (kind === "staff" || kind === "contact")) {
-        const { data: person } = kind === "contact"
-          ? await db.from("contacts").select("full_name, company")
-              .eq("id", toId).eq("party", "vendor").maybeSingle()
-          : await db.from("staff").select("full_name").eq("id", toId).maybeSingle();
-        if (!person) return no("They are not on file any more. Refresh and pick again.", 404);
-        name = person.full_name || (person as { company?: string | null }).company || "";
-        who = { assigned_vendor: kind === "contact" ? toId : null,
-                assigned_tech: kind === "staff" ? toId : null,
-                ...(text("tradeId") ? { trade_id: text("tradeId") } : {}) };
-      }
-      const err = await save({ ...who, status: "done",
+      const person = await named();
+      if (person === undefined) return no("They are not on file any more. Refresh and pick again.", 404);
+      /* What was wrong and what it cost are asked here, where they are
+         first known, and neither has to be. */
+      const cost = b.costCents ?? null;
+      if (cost !== null && (!Number.isInteger(cost) || (cost as number) < 0)) return no("That is not an amount.");
+      const finding = text("finding").slice(0, 1000);
+      const err = await save({ ...person?.patch, status: "done", follow_up_at: null,
+        ...(finding ? { finding } : {}),
+        ...(cost !== null ? { cost_cents: cost, costed_by: me.id,
+          costed_on: new Date().toISOString().slice(0, 10) } : {}),
         completed_at: when ?? new Date().toISOString(),
         ...(photos ? {} : { completion_waiver: how }) });
       if (err) return no(err, 500);
-      await logJob(db, id, "done", [name && `${name} did it`, when && `on ${day(when).replace(/, [^,]*$/, "")}`,
-        how || "Finished, with photos"].filter(Boolean).join(". ").replace(". on ", " on "), by);
+      await logJob(db, id, "done", [person && `${person.name} did it`, when && `on ${dayOnly(when)}`,
+        how || "Finished, with photos", finding && `What was wrong: ${finding}`].filter(Boolean).map((x) => String(x).replace(/\.$/, "")).join(". ").replace(". on ", " on "), by);
       return ok({ said: "Finished." });
     }
 
@@ -217,7 +289,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       const otherId = text("otherId");
       if (!otherId || otherId === id) return no("Pick the other ticket.");
       const { data: other } = await db.from("work_orders")
-        .select("id, summary, detail, status, unit_id, conversation_id, assigned_vendor, assigned_tech, scheduled_for, due_at, trade_id, reported_photos, completion_photos")
+        .select("id, summary, detail, status, unit_id, conversation_id, assigned_vendor, assigned_tech, scheduled_for, due_at, follow_up_at, trade_id, reported_photos, completion_photos")
         .eq("id", otherId).maybeSingle();
       if (!other || CLOSED.includes(other.status)) return no("That ticket is already closed.", 409);
       if (!job.unit_id || other.unit_id !== job.unit_id) return no("Those are at two different homes.");
@@ -230,6 +302,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
                      status: other.status } : {}),
         scheduled_for: job.scheduled_for ?? other.scheduled_for,
         due_at: job.due_at ?? other.due_at,
+        follow_up_at: job.follow_up_at ?? other.follow_up_at,
         trade_id: job.trade_id ?? other.trade_id,
         reported_photos: union(job.reported_photos, other.reported_photos),
         completion_photos: union(job.completion_photos, other.completion_photos),
@@ -306,7 +379,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
     case "reopen": {
       if (!shut) return no("It is already open.");
-      const err = await save({ completed_at: null, scheduled_for: null, due_at: null,
+      const err = await save({ completed_at: null, scheduled_for: null, due_at: null, follow_up_at: null,
         status: job.assigned_vendor || job.assigned_tech ? "assigned" : "new" });
       if (err) return no(err, 500);
       await logJob(db, id, "reopened", text("note") || "Reopened", by);

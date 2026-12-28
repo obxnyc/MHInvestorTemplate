@@ -176,7 +176,7 @@ const CALLS = [
 
 /** A work order with every column the maintenance screen asks for. */
 const WO = (o) => ({ detail: null, trade_id: null, assigned_vendor: null, assigned_tech: null,
-  scheduled_for: null, due_at: null, completed_at: null, cost_cents: null, invoice_ref: null, source_message: null,
+  scheduled_for: null, due_at: null, follow_up_at: null, finding: null, completed_at: null, cost_cents: null, invoice_ref: null, source_message: null,
   reported_photos: [], completion_photos: [], completion_waiver: null, ...o });
 
 const TABLES = {

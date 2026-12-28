@@ -2506,3 +2506,15 @@ the tenant's whole words go in every history. The word "and" is not a sign
 **A picture sent to the owner uses invented names.** The stand-in had a real
 tenant's name and no home on the conversation, and the owner read the picture
 as that tenant's record with its address missing. He was right to.
+
+**A repair arranged by phone still goes on the ticket.** David had been to
+116 Tiff Ln once, arranged by phone, and the only choices were "give it to
+him" (which came straight back, because his day had passed) and "finished".
+**Been out, not finished** records who went and when, and must leave either a
+day they go back or a day to follow up (`work_orders.follow_up_at`, 079); on
+that day the job returns to Needs you. A follow-up reminds the office and
+texts nobody. Any step that moves the job clears it.
+
+What was wrong (`finding`) and the cost are asked when it is finished, never
+while it is out: "i dont know what the issue was yet or how much it will be".
+Earlier repairs at the same home are listed on the job with both.
