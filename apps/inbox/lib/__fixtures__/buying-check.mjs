@@ -339,24 +339,9 @@ t("and it is an area a person can be kept out of", () =>
   A.areaOf("/buying") === "acquisitions" && A.areaOf("/api/buying") === "acquisitions"
   && A.areaOf("/buyinglist") === null);
 
-// ---------------------------------------------------------------------------
-// The migration
-// ---------------------------------------------------------------------------
-const sql = readFileSync(join(here, "..", "..", "docs", "shared-line",
-  "077-what-we-are-trying-to-buy.sql"), "utf8");
-t("mhp_owners stops being readable with the key that is in the browser", () =>
-  /alter table mhp_owners enable row level security/.test(sql)
-  && /revoke all on mhp_owners from anon/.test(sql));
-t("and stops being writable by anybody signed in", () =>
-  /revoke insert, update, delete, truncate on mhp_owners from authenticated/.test(sql));
-t("the owner key is made unique, since a lead is filed against it", () =>
-  /create unique index if not exists mhp_owners_key_once on mhp_owners \(key\)/.test(sql));
-t("and the file asks whether it worked rather than assuming", () =>
-  /raise exception 'mhp_owners still has row level security turned off'/.test(sql)
-  && /raise exception 'anon still holds/.test(sql)
-  && /raise exception 'mhp_owners\.key is still not unique'/.test(sql));
-t("a re-run cannot put back an area somebody has since been shown", () =>
-  !/update staff set hidden_areas/.test(sql) && !/insert into staff/.test(sql));
+// The migration is run rather than read: `owner-list-check.mjs`. The four
+// checks that used to stand here matched its text, and passed on a file that
+// could not be applied -- it treated a view as a table.
 
 console.log(results.join("\n"));
 const bad = results.filter((r) => r.startsWith("FAIL")).length;
