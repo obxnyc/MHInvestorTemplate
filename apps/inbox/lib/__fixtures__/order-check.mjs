@@ -87,7 +87,17 @@ t("the text that arrived just now is FIRST, above the staff thread", () => text 
 /* Between the two conversations either side of it, which is what a merged
    list does and a stacked one cannot. */
 t("the staff thread from 20h ago sits under the 3h one", () => staff === repair + 1);
-t("the twenty-day-old conversation is last", () => old === rows.length - 1);
+/* An open emergency is held at the top whatever its date ("obviously
+   emergencies should be at top", 28 December 2026), under its own heading.
+   Nora's is twenty days old, so only that rule can put it above the 3h one. */
+t("an old emergency is above newer ordinary messages, and below a newer one",
+  () => old === 1 && repair === 2 && /Emergencies/.test(html) && /Everything else/.test(html));
+const flipped = await fetch(`${BASE}/?sort=oldest`, { headers: { cookie: cookie(DESK) } }).then((r) => r.text());
+t("oldest first turns the dates round and keeps emergencies on top", () => {
+  const p = [/Nora Penfield/, /642-2995/, /Alex Prieto/, /Marie Dossantos/]
+    .map((who) => flipped.search(new RegExp(`class="rname">[^<]*${who.source}`)));
+  return p.every((x, i) => x > 0 && (!i || x > p[i - 1]));
+});
 
 t("the new text is marked unread", () => /\bunread\b/.test(rows[text].cls));
 t("the unseen staff thread is marked unread", () => /\bunread\b/.test(rows[staff].cls));

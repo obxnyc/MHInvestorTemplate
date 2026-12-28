@@ -266,12 +266,12 @@ export default function ThreadPane(
         <ThreadMore>
           {jobFrom && (
             <button type="button" className="ovitem" onClick={() => setSheet("forward")}>
-              Forward to someone…
+              Forward message…
             </button>
           )}
           {jobFrom && data.jobs?.some((j) => j.here) && (
             <button type="button" className="ovitem" onClick={() => setSheet("job")}>
-              Create another ticket…
+              Create another work order…
             </button>
           )}
           <ClaimPill conversationId={convo.id}
@@ -341,8 +341,8 @@ export default function ThreadPane(
 
       {convo.category_confidence !== null && convo.category_confidence < 0.75 && (
         <div className="unsure">
-          Filed as <strong>{catLabel(convo.category)}</strong> but we
-          weren&rsquo;t confident — change it above if that&rsquo;s wrong.
+          Categorized as <strong>{catLabel(convo.category)}</strong> with low
+          confidence. Please confirm it above.
         </div>
       )}
 

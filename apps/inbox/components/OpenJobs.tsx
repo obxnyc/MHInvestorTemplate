@@ -37,13 +37,13 @@ export default function OpenJobs({ jobs }: { jobs: Job[] }) {
   return (
     <div className="openjobs">
       <p className="oh">
-        {jobs.length} open {jobs.length === 1 ? "repair" : "separate repairs"}
+        {jobs.length} open {jobs.length === 1 ? "work order" : "work orders"}
         {homes.length === 1 ? ` at ${homes[0]}` : ""}
       </p>
       {jobs.slice(0, 2).map(line)}
       {jobs.length > 2 && (
         <details>
-          <summary>{jobs.length - 2} more open here</summary>
+          <summary>{jobs.length - 2} more open work orders</summary>
           {jobs.slice(2).map(line)}
         </details>
       )}

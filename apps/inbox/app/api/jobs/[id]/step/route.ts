@@ -7,7 +7,7 @@ import { pushToStaff } from "@/lib/push";
 import { jobsLink } from "@/lib/dispatch";
 import { textVendor } from "@/lib/text-vendor";
 import { logJob } from "@/lib/job-log";
-import { jobTitle, jobWords } from "@/lib/desk";
+import { COMBINED, jobTitle, jobWords } from "@/lib/desk";
 import { urgencyFromText } from "@/lib/jobs";
 import { KEPT_WHOLE } from "@/lib/split";
 
@@ -21,7 +21,7 @@ const day = (iso: string) => new Date(iso).toLocaleString("en-US", {
 });
 const dayOnly = (iso: string) => day(iso).replace(/, [^,]*$/, "");
 const LEVEL: Record<number, string> = {
-  1: "Emergency", 2: "Urgent", 3: "Normal", 4: "When convenient", 5: "Whenever",
+  1: "Emergency", 2: "Urgent", 3: "Normal", 4: "When convenient", 5: "Low priority",
 };
 const CLOSED = ["done", "cancelled"];
 
@@ -52,7 +52,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     .select("id, summary, detail, status, unit_id, conversation_id, source_message, created_at, assigned_vendor, assigned_tech, scheduled_for, due_at, follow_up_at, trade_id, reported_photos, completion_photos")
     .eq("id", id).maybeSingle();
   if (readError) return no(readError.message, 500);
-  if (!job) return no("That job is not there any more.", 404);
+  if (!job) return no("That work order no longer exists.", 404);
 
   const by = { staffId: me.id, name: me.full_name as string };
   const save = async (patch: Record<string, unknown>) => {
@@ -82,13 +82,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const action = String(b.action ?? "");
 
   if (shut && !["reopen", "note", "wrap"].includes(action)) {
-    return no("This job is already closed. Reopen it first.", 409);
+    return no("This work order is already closed. Reopen it first.", 409);
   }
 
   switch (action) {
     case "assign": {
       const kind = b.toKind, toId = text("toId");
-      if ((kind !== "staff" && kind !== "contact") || !toId) return no("Pick who is going.");
+      if ((kind !== "staff" && kind !== "contact") || !toId) return no("Select who to assign.");
       const when = instant(b.when);
       if (when === undefined) return no("That is not a date.");
       const tradeId = text("tradeId") || job.trade_id;
@@ -102,7 +102,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
             .eq("id", toId).eq("party", "vendor").maybeSingle()
         : await db.from("staff").select("id, full_name").eq("id", toId)
             .eq("active", true).maybeSingle();
-      if (!person) return no("They are not on file any more. Refresh and pick again.", 404);
+      if (!person) return no("They are no longer on file. Refresh and select again.", 404);
       const name = person.full_name || (person as { company?: string | null }).company || "them";
 
       /* TAKEN BEFORE IT IS TEXTED, and only from the state it was read in.
@@ -128,7 +128,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         : claim.is("assigned_tech", null);
       const { data: took, error } = await claim.select("id");
       if (error) return no(error.message, 500);
-      if (!took?.length) return no("Somebody just changed this job. Take another look.", 409);
+      if (!took?.length) return no("This work order was just updated by someone else. Please review it again.", 409);
 
       if (wantsText) {
         const base = publicBase(req);
@@ -141,41 +141,41 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         if (!sent.ok) {
           const { error: backError } = await db.from("work_orders").update(before).eq("id", id);
           return no(backError
-            ? `${sent.error} ${name} is still shown on the job and has not been told.`
-            : `${sent.error} The job has not been given to ${name}.`, 502);
+            ? `${sent.error} ${name} is still assigned and has not been notified.`
+            : `${sent.error} ${name} has not been assigned.`, 502);
         }
         await logJob(db, id, "vendor_texted", `Texted ${name}`, by);
       } else {
         await logJob(db, id, kind === "staff" ? "assigned" : "vendor_told",
-          kind === "staff" ? `Given to ${name}` : `${name} has it, told directly`, by);
+          kind === "staff" ? `Assigned to ${name}` : `Assigned to ${name}, notified directly`, by);
       }
-      if (when) await logJob(db, id, "scheduled", `${name} is going ${day(when)}`, by);
+      if (when) await logJob(db, id, "scheduled", `${name} scheduled for ${day(when)}`, by);
       if (kind === "staff" && toId !== me.id) {
         await pushToStaff([toId], {
-          title: `${me.full_name} gave you a job`,
+          title: `${me.full_name} assigned you a work order`,
           body: jobTitle(job.summary, job.detail).slice(0, 140),
           url: `/jobs?job=${id}`, tag: `job-${id}`,
         });
       }
-      return ok({ said: wantsText ? `${name} has been texted.` : `${name} has the job.` });
+      return ok({ said: wantsText ? `${name} has been assigned and texted.` : `${name} has been assigned.` });
     }
 
     case "unassign": {
       const err = await save({ assigned_vendor: null, assigned_tech: null,
         scheduled_for: null, follow_up_at: null, status: "new" });
       if (err) return no(err, 500);
-      await logJob(db, id, "unassigned", "Taken off whoever had it", by);
-      return ok({ said: "Nobody has it now." });
+      await logJob(db, id, "unassigned", "Unassigned", by);
+      return ok({ said: "Unassigned." });
     }
 
     case "schedule": {
       const when = instant(b.when);
-      if (!when) return no("Pick a day and time.");
-      if (!job.assigned_vendor && !job.assigned_tech) return no("Choose who goes first.");
+      if (!when) return no("Select a date and time.");
+      if (!job.assigned_vendor && !job.assigned_tech) return no("Assign a vendor first.");
       const err = await save({ scheduled_for: when, follow_up_at: null, status: "scheduled" });
       if (err) return no(err, 500);
-      await logJob(db, id, "scheduled", `Visit set for ${day(when)}`, by);
-      return ok({ said: `Set for ${day(when)}.` });
+      await logJob(db, id, "scheduled", `Visit scheduled for ${day(when)}`, by);
+      return ok({ said: `Visit scheduled for ${day(when)}.` });
     }
 
     case "parts": {
@@ -183,8 +183,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       /* The visit is over; a new one is set when the part arrives. */
       const err = await save({ status: "needs_parts", scheduled_for: null, due_at: null, follow_up_at: null });
       if (err) return no(err, 500);
-      await logJob(db, id, "parts", what ? `Waiting on parts: ${what}` : "Waiting on parts", by);
-      return ok({ said: "Marked as waiting on parts." });
+      await logJob(db, id, "parts", what ? `Awaiting parts: ${what}` : "Awaiting parts", by);
+      return ok({ said: "Marked as awaiting parts." });
     }
 
     case "been": {
@@ -193,60 +193,60 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
          here. Nobody is texted. */
       const back = instant(b.back);
       if (back === undefined) return no("That is not a date.");
-      if (back && Date.parse(back) < Date.now()) return no("The day they go back has to be still to come.");
+      if (back && Date.parse(back) < Date.now()) return no("The return visit must be a future date.");
       const went = instant(b.went);
       if (went === undefined) return no("That is not a date.");
-      if (went && Date.parse(went) > Date.now()) return no("That day has not happened yet. Set it as the visit instead.");
+      if (went && Date.parse(went) > Date.now()) return no("That date is in the future. Schedule it as a visit instead.");
 
       /* Either they are going back, or somebody has to ask. A job with
          neither is one nobody hears about again. */
       const follow = back ? null : instant(b.followUp);
       if (follow === undefined) return no("That is not a date.");
-      if (!back && (!follow || Date.parse(follow) < Date.now())) return no("Pick a day to follow up.");
+      if (!back && (!follow || Date.parse(follow) < Date.now())) return no("Select a follow-up date.");
 
       const person = await named();
-      if (person === undefined) return no("They are not on file any more. Refresh and pick again.", 404);
-      if (!person && !job.assigned_vendor && !job.assigned_tech) return no("Say who went.");
+      if (person === undefined) return no("They are no longer on file. Refresh and select again.", 404);
+      if (!person && !job.assigned_vendor && !job.assigned_tech) return no("Select who visited.");
 
       const { data: took, error } = await db.from("work_orders")
         .update({ ...person?.patch, status: "in_progress", scheduled_for: back, due_at: null, follow_up_at: follow })
         .eq("id", id).eq("status", job.status).select("id");
       if (error) return no(error.message, 500);
-      if (!took?.length) return no("Somebody just changed this job. Take another look.", 409);
+      if (!took?.length) return no("This work order was just updated by someone else. Please review it again.", 409);
 
       const note = text("note");
       const had = person ? null : job.assigned_vendor
         ? (await db.from("contacts").select("full_name, company").eq("id", job.assigned_vendor).maybeSingle()).data
         : (await db.from("staff").select("full_name").eq("id", job.assigned_tech).maybeSingle()).data;
-      const name = person?.name ?? had?.full_name ?? (had as { company?: string | null } | null)?.company ?? "They";
-      if (person) await logJob(db, id, "vendor_told", `${person.name} has it, told directly`, by);
-      const story = [`${name} went${went ? ` ${dayOnly(went)}` : ""}. Not finished yet.`, note,
-        follow && `Follow up ${dayOnly(follow)} if we hear nothing.`].filter(Boolean).join(" ");
+      const name = person?.name ?? had?.full_name ?? (had as { company?: string | null } | null)?.company ?? "The vendor";
+      if (person) await logJob(db, id, "vendor_told", `Assigned to ${person.name}, notified directly`, by);
+      const story = [`${name} visited${went ? ` ${dayOnly(went)}` : ""}. Work incomplete.`, note,
+        follow && `Follow-up set for ${dayOnly(follow)}.`].filter(Boolean).join(" ");
       if (!(await logJob(db, id, "started", story, by))) {
-        return no("The job is marked as under way, but its history was not saved.", 500);
+        return no("The work order is in progress, but its activity was not saved.", 500);
       }
-      if (back) await logJob(db, id, "scheduled", `${name} is going back ${day(back)}`, by);
-      return ok({ said: `Saved. ${name} went${went ? ` ${dayOnly(went)}` : ""}${
-        back ? ` and is going back ${day(back)}.` : `. Follow up ${dayOnly(follow!)}.`}` });
+      if (back) await logJob(db, id, "scheduled", `Return visit by ${name} scheduled for ${day(back)}`, by);
+      return ok({ said: `Saved. ${name} visited${went ? ` ${dayOnly(went)}` : ""}${
+        back ? `. Return visit ${day(back)}.` : `. Follow-up ${dayOnly(follow!)}.`}` });
     }
 
     case "follow": {
       /* A reminder to the office. It tells nobody outside it. */
       const on = instant(b.on);
-      if (!on || Date.parse(on) < Date.now()) return no("Pick a day that is still to come.");
-      if (!job.assigned_vendor && !job.assigned_tech) return no("Choose who goes first.");
+      if (!on || Date.parse(on) < Date.now()) return no("Select a future date.");
+      if (!job.assigned_vendor && !job.assigned_tech) return no("Assign a vendor first.");
       const err = await save({ follow_up_at: on });
       if (err) return no(err, 500);
       await logJob(db, id, "note",
-        [text("note"), `Follow up ${dayOnly(on)} if we hear nothing.`].filter(Boolean).join(" "), by);
-      return ok({ said: `This comes back to Needs you ${dayOnly(on)}.` });
+        [text("note"), `Follow-up set for ${dayOnly(on)}.`].filter(Boolean).join(" "), by);
+      return ok({ said: `This returns to Needs attention ${dayOnly(on)}.` });
     }
 
     case "done": {
       const how = text("note");
       const photos = (job.completion_photos ?? []).length > 0;
       if (!photos && how.length < 10) {
-        return no("Add a photo of the finished work, or write a sentence on how you know it is done.");
+        return no("Add a photo of the completed work, or describe how completion was confirmed.");
       }
       /* WHO DID IT AND WHEN, in the same press. A repair arranged by phone is
          often over before anybody opens this screen, and making the office
@@ -254,10 +254,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       const when = instant(b.when);
       if (when === undefined) return no("That is not a date.");
       if (when && Date.parse(when) > Date.now() + 6e4) {
-        return no("That day has not happened yet. Set it as the visit instead.");
+        return no("That date is in the future. Schedule it as a visit instead.");
       }
       const person = await named();
-      if (person === undefined) return no("They are not on file any more. Refresh and pick again.", 404);
+      if (person === undefined) return no("They are no longer on file. Refresh and select again.", 404);
       /* What was wrong and what it cost are asked here, where they are
          first known, and neither has to be. */
       const cost = b.costCents ?? null;
@@ -270,29 +270,29 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         completed_at: when ?? new Date().toISOString(),
         ...(photos ? {} : { completion_waiver: how }) });
       if (err) return no(err, 500);
-      await logJob(db, id, "done", [person && `${person.name} did it`, when && `on ${dayOnly(when)}`,
-        how || "Finished, with photos", finding && `What was wrong: ${finding}`].filter(Boolean).map((x) => String(x).replace(/\.$/, "")).join(". ").replace(". on ", " on "), by);
-      return ok({ said: "Finished." });
+      await logJob(db, id, "done", [person && `Completed by ${person.name}`, when && `on ${dayOnly(when)}`,
+        how || "Completed, with photos", finding && `Cause: ${finding}`].filter(Boolean).map((x) => String(x).replace(/\.$/, "")).join(". ").replace(". on ", " on "), by);
+      return ok({ said: "Completed." });
     }
 
     case "cancel": {
       const why = text("note");
-      if (why.length < 3) return no("Say why it is not needed.");
+      if (why.length < 3) return no("Enter a reason for cancelling.");
       const err = await save({ status: "cancelled", completed_at: new Date().toISOString() });
       if (err) return no(err, 500);
       await logJob(db, id, "cancelled", why, by);
-      return ok({ said: "Cancelled. You can reopen it from Finished." });
+      return ok({ said: "Cancelled. You can reopen it from Completed." });
     }
 
     case "combine": {
       /* ONE REPAIR WRITTEN DOWN TWICE. This one is kept. The other is closed
          as cancelled, never deleted, so Reopen puts it back. */
       const otherId = text("otherId");
-      if (!otherId || otherId === id) return no("Pick the other ticket.");
+      if (!otherId || otherId === id) return no("Select the other work order.");
       const { data: other } = await db.from("work_orders")
         .select("id, summary, detail, status, unit_id, conversation_id, assigned_vendor, assigned_tech, scheduled_for, due_at, follow_up_at, trade_id, reported_photos, completion_photos")
         .eq("id", otherId).maybeSingle();
-      if (!other || CLOSED.includes(other.status)) return no("That ticket is already closed.", 409);
+      if (!other || CLOSED.includes(other.status)) return no("That work order is already closed.", 409);
       if (!job.unit_id || other.unit_id !== job.unit_id) return no("Those are at two different homes.");
 
       const free = !job.assigned_vendor && !job.assigned_tech
@@ -311,14 +311,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       if (err) return no(err, 500);
       const { error: shutError } = await db.from("work_orders")
         .update({ status: "cancelled", completed_at: new Date().toISOString() }).eq("id", otherId);
-      if (shutError) return no(`The second ticket could not be closed: ${shutError.message}`, 500);
+      if (shutError) return no(`The second work order could not be closed: ${shutError.message}`, 500);
 
       /* What somebody typed on it is the part worth keeping. */
       const typed = other.detail && !/Issue(?: Title)?:/i.test(other.detail) ? other.detail.trim() : "";
       await logJob(db, id, "note",
-        `Combined with a second ticket for the same repair${typed ? `, which said: ${typed}` : "."}`, by);
-      await logJob(db, otherId, "cancelled", "Same repair as another ticket. Combined with it.", by);
-      return ok({ said: "Combined into one ticket." });
+        `Combined with a duplicate work order${typed ? `, which said: ${typed}` : "."}`, by);
+      await logJob(db, otherId, "cancelled", COMBINED[0]!, by);
+      return ok({ said: "Work orders combined." });
     }
 
     case "split": {
@@ -332,11 +332,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
           words: String(p?.words ?? "").trim().slice(0, 2000) || null,
           tradeId: String(p?.tradeId ?? "") || null,
         })).filter((p) => p.title);
-      if (parts.length < 2) return no("Name at least two problems to split it.");
+      if (parts.length < 2) return no("Enter at least two issues to split.");
       if (parts.length > 5) return no("Split it into five or fewer.");
-      if (parts.some((p) => p.title.length < 3)) return no("Say what each problem is.");
+      if (parts.some((p) => p.title.length < 3)) return no("Describe each issue.");
       if (new Set(parts.map((p) => p.title.toLowerCase())).size < parts.length) {
-        return no("Two of those say the same thing. Give each its own name.");
+        return no("Two of those are the same. Give each its own description.");
       }
       const [first, ...rest] = parts;
       const level = (p: { title: string; words: string | null }) =>
@@ -348,7 +348,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         .update({ summary: first!.title, detail: first!.words, trade_id: first!.tradeId ?? job.trade_id })
         .eq("id", id).eq("summary", job.summary).select("id");
       if (error) return no(error.message, 500);
-      if (!took?.length) return no("Somebody just changed this job. Take another look.", 409);
+      if (!took?.length) return no("This work order was just updated by someone else. Please review it again.", 409);
 
       const { data: made, error: madeError } = await db.from("work_orders").insert(rest.map((p) => ({
         summary: p.title, detail: p.words, trade_id: p.tradeId, urgency: level(p), status: "new",
@@ -360,42 +360,42 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       if (madeError || made?.length !== rest.length) {
         const { error: backError } = await db.from("work_orders")
           .update({ summary: job.summary, detail: job.detail, trade_id: job.trade_id }).eq("id", id);
-        return no(`It was not split: ${madeError?.message ?? "not every ticket was made"}.${
-          backError ? " The first ticket has the new wording." : ""}`, 500);
+        return no(`It was not split: ${madeError?.message ?? "not every work order was created"}.${
+          backError ? " The first work order has the new wording." : ""}`, 500);
       }
 
       /* The tenant's own words, whole, on every ticket. */
       const whole = [jobTitle(job.summary, job.detail), jobWords(job.summary, job.detail)]
         .filter(Boolean).join(". ");
-      const story = `Split into ${parts.length} jobs: ${parts.map((p) => p.title).join("; ")}. The request said: ${whole}`;
+      const story = `Split into ${parts.length} work orders: ${parts.map((p) => p.title).join("; ")}. The request said: ${whole}`;
       await Promise.all([id, ...made.map((m) => m.id as string)]
         .map((jobId) => logJob(db, jobId, "note", story, by)));
-      return ok({ said: `Split into ${parts.length} jobs. Each has its own ticket.`, ids: made.map((m) => m.id) });
+      return ok({ said: `Split into ${parts.length} work orders.`, ids: made.map((m) => m.id) });
     }
 
     case "whole": {
       if (!(await logJob(db, id, "note", KEPT_WHOLE, by))) return no("That was not saved. Try again.", 500);
-      return ok({ said: "Kept as one repair." });
+      return ok({ said: "Kept as one work order." });
     }
 
     case "reopen": {
-      if (!shut) return no("It is already open.");
+      if (!shut) return no("This work order is already open.");
       const err = await save({ completed_at: null, scheduled_for: null, due_at: null, follow_up_at: null,
         status: job.assigned_vendor || job.assigned_tech ? "assigned" : "new" });
       if (err) return no(err, 500);
       await logJob(db, id, "reopened", text("note") || "Reopened", by);
-      return ok({ said: "Open again." });
+      return ok({ said: "Reopened." });
     }
 
     case "wrap": {
-      if (job.status !== "done") return no("It is not finished yet.");
+      if (job.status !== "done") return no("This work order is not completed yet.");
       await logJob(db, id, "wrapped", "No message needed", by);
-      return ok({ said: "Done." });
+      return ok({ said: "No message sent." });
     }
 
     case "note": {
       const note = text("note");
-      if (!note) return no("Write something first.");
+      if (!note) return no("Enter a note first.");
       if (!(await logJob(db, id, "note", note, by))) return no("The note was not saved. Try again.", 500);
       return ok({ said: "Saved." });
     }
@@ -404,18 +404,18 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       const unitId = text("unitId");
       const { data: unit } = await db.from("units").select("id, label, properties(name)")
         .eq("id", unitId).maybeSingle();
-      if (!unit) return no("Pick a home from the list.");
+      if (!unit) return no("Select a home from the list.");
       const err = await save({ unit_id: unitId });
       if (err) return no(err, 500);
       const property = (unit.properties as unknown as { name: string } | null)?.name;
       await logJob(db, id, "place",
-        `Filed at ${[...new Set([property, unit.label].filter(Boolean))].join(" · ")}`, by);
-      return ok({ said: "Filed." });
+        `Address set to ${[...new Set([property, unit.label].filter(Boolean))].join(" · ")}`, by);
+      return ok({ said: "Address saved." });
     }
 
     case "urgency": {
       const level = Number(b.urgency);
-      if (!(level in LEVEL)) return no("Pick how urgent it is.");
+      if (!(level in LEVEL)) return no("Select a priority.");
       const err = await save({ urgency: level });
       if (err) return no(err, 500);
       await logJob(db, id, "urgency", `Set to ${LEVEL[level]}`, by);

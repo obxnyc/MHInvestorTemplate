@@ -12,7 +12,15 @@
 import { urgencyFromText } from "./jobs";
 import { readIntake } from "./intake-view";
 
+/** What a duplicate's history says once it is combined, now and before the
+ *  wording changed. */
+export const COMBINED = ["Duplicate. Combined with another work order.",
+  "Same repair as another ticket. Combined with it."];
+
 export type DeskJob = {
+  /** Closed because it was the same repair as another. Not a repair that was
+   *  called off, and must not read as one. */
+  duplicate?: boolean;
   id: string;
   summary: string;
   detail: string | null;
@@ -196,22 +204,22 @@ export const WRAP_DAYS = 14;
  * is not on that list until Thursday has passed.
  */
 export function nextStep(j: DeskJob, now = Date.now()): Step {
-  const who = j.who ?? "them";
-  if (j.status === "cancelled") return { tab: "done", need: null, say: "Cancelled" };
+  const who = j.who ?? "the vendor";
+  if (j.status === "cancelled") return { tab: "done", need: null, say: j.duplicate ? "Duplicate, combined" : "Cancelled" };
   if (j.status === "done") {
     const recent = j.completedAt
       && now - Date.parse(j.completedAt) < WRAP_DAYS * DAY;
     const told = j.tenantToldAt && j.completedAt
       && Date.parse(j.tenantToldAt) >= Date.parse(j.completedAt);
     if (recent && j.threadOpen && j.conversationId && !told) {
-      return { tab: "you", need: "wrap", say: "Finished. Let the tenant know." };
+      return { tab: "you", need: "wrap", say: "Completed. Notify the tenant" };
     }
-    return { tab: "done", need: null, say: "Finished" };
+    return { tab: "done", need: null, say: "Completed" };
   }
 
-  if (!j.unitId) return { tab: "you", need: "place", say: "Say which home it is" };
+  if (!j.unitId) return { tab: "you", need: "place", say: "Confirm the address" };
   if (!j.vendorId && !j.staffId) {
-    return { tab: "you", need: "assign", say: "Choose who goes" };
+    return { tab: "you", need: "assign", say: "Assign vendor" };
   }
   /* A reminder somebody set is kept, whatever else the job is waiting on.
      Moving the job along clears it. */
@@ -222,27 +230,27 @@ export function nextStep(j: DeskJob, now = Date.now()): Step {
   if (j.status === "needs_parts") {
     const since = j.partsAt ? Date.parse(j.partsAt) : null;
     return since !== null && now - since > 5 * DAY && !j.followUpAt
-      ? { tab: "you", need: "parts", say: "Check on the parts" }
-      : { tab: "waiting", need: null, say: `Waiting on parts${ask}` };
+      ? { tab: "you", need: "parts", say: "Check parts status" }
+      : { tab: "waiting", need: null, say: `Awaiting parts${ask}` };
   }
 
   const at = visitAt(j);
-  const back = j.status === "in_progress" ? " back" : "";
+  const again = j.status === "in_progress";
   if (at) {
     return missed(j, now)
-      ? { tab: "you", need: "check", say: `${who} was due${back} ${day(at)}. Is it done?` }
-      : { tab: "waiting", need: null, say: `${who} is going${back} ${day(at)}` };
+      ? { tab: "you", need: "check", say: `Confirm ${again ? "return visit" : "visit"} by ${who}, ${day(at)}` }
+      : { tab: "waiting", need: null, say: `${who} ${again ? "returning" : "scheduled"} ${day(at)}` };
   }
   if (j.status === "in_progress") {
-    return { tab: "waiting", need: null, say: `${who} has been, not finished yet${ask}` };
+    return { tab: "waiting", need: null, say: `${who} visited, work incomplete${ask}` };
   }
-  if (j.followUpAt) return { tab: "waiting", need: null, say: `Waiting on ${who}${ask}` };
+  if (j.followUpAt) return { tab: "waiting", need: null, say: `Awaiting update from ${who}${ask}` };
   /* No date. An emergency is chased the same day; anything else gets one. */
   const given = Date.parse(j.assignedAt ?? j.createdAt);
   const patience = urgencyOf(j) === 1 ? 2 * 3600e3 : DAY;
   return now - given > patience
-    ? { tab: "you", need: "date", say: `Get a date from ${who}` }
-    : { tab: "waiting", need: null, say: `Waiting on ${who} for a date` };
+    ? { tab: "you", need: "date", say: `Schedule visit with ${who}` }
+    : { tab: "waiting", need: null, say: `Awaiting date from ${who}` };
 }
 
 /** Emergencies, then urgent, then a visit that has been missed, then oldest. */
@@ -252,6 +260,31 @@ export function byDesk(now = Date.now()) {
     urgencyOf(a) - urgencyOf(b)
     || late(a) - late(b)
     || Date.parse(a.createdAt) - Date.parse(b.createdAt);
+}
+
+export const ORDERS = [
+  { id: "newest", label: "Newest first" },
+  { id: "oldest", label: "Oldest first" },
+  { id: "urgent", label: "Most urgent first" },
+] as const;
+export type Order = (typeof ORDERS)[number]["id"];
+
+/** The order somebody chose. Whatever it is, open repairs come before
+ *  finished ones and an open emergency comes before everything. A finished
+ *  repair is dated by the day it was finished, as its row is. */
+export function deskOrder(how: Order, now = Date.now()) {
+  const shut = (j: DeskJob) => (j.status === "done" || j.status === "cancelled" ? 1 : 0);
+  const day = (j: DeskJob) => Date.parse((shut(j) ? j.completedAt : null) ?? j.createdAt);
+  const urgent = byDesk(now);
+  return (a: DeskJob, b: DeskJob) => {
+    if (shut(a) !== shut(b)) return shut(a) - shut(b);
+    if (!shut(a)) {
+      if (how === "urgent") return urgent(a, b);
+      const hot = (j: DeskJob) => (urgencyOf(j) === 1 ? 0 : 1);
+      if (hot(a) !== hot(b)) return hot(a) - hot(b);
+    }
+    return how === "oldest" ? day(a) - day(b) : day(b) - day(a);
+  };
 }
 
 /* ----------------------------------------------------------- who to send */
@@ -287,9 +320,9 @@ export function offersFor(
         ? did.filter((h) => h.propertyId === job.propertyId).length : 0;
       const same = did.filter((h) => h.tradeId === tradeId).length;
       const why = [
-        vendor.preferred ? "who you call first" : null,
+        vendor.preferred ? "preferred vendor" : null,
         here ? `has worked here ${here === 1 ? "once" : `${here} times`}` : null,
-        !here && same ? `${same} job${same === 1 ? "" : "s"} like this before` : null,
+        !here && same ? `${same} similar work order${same === 1 ? "" : "s"} completed` : null,
       ].filter(Boolean).join(", ");
       return { vendor, why, rank: (vendor.preferred ? 100 : 0) + Math.min(here, 9) * 5 + Math.min(same, 9) };
     })
@@ -321,10 +354,10 @@ export function vendorDraft(
   const words = jobWords(j.summary, j.detail);
   const title = jobTitle(j.summary, j.detail);
   return [
-    `Larabee Homes: ${urgencyOf(j) === 1 ? "EMERGENCY, " : ""}job for you at ${j.where ?? "[address]"}.`,
+    `Larabee Homes: ${urgencyOf(j) === 1 ? "EMERGENCY " : ""}work order at ${j.where ?? "[address]"}.`,
     title + (words && words.toLowerCase() !== title.toLowerCase() ? `. ${words}` : ""),
     tenant?.phone ? `Tenant: ${[tenant.name ? first(tenant.name) : null, tenant.phone].filter(Boolean).join(" ")}` : null,
-    "When can you go?",
+    "When are you available?",
   ].filter(Boolean).join("\n");
 }
 
@@ -341,23 +374,23 @@ export function tenantDraft(
   const hi = `Hi${first(tenantName) ? ` ${first(tenantName)}` : ""}, this is Larabee Homes.`;
   const about = `"${jobTitle(j.summary, j.detail)}"`;
   if (j.status === "done") {
-    return `${hi} We have your repair ${about} down as finished. Is everything working? Reply here if anything is still wrong.`;
+    return `${hi} Our records show your repair ${about} is complete. Is everything working properly? Please reply here if you need anything further.`;
   }
   if (j.status === "needs_parts") {
-    return `${hi} We are waiting on a part for your repair ${about}. We will text you when it is in.`;
+    return `${hi} We are awaiting a part for your repair ${about} and will text you when it arrives.`;
   }
   if (j.status === "in_progress") {
-    return `${hi} Someone has been out about ${about} and it is not finished yet. ${j.scheduledFor
-      ? `They are coming back on ${visit(j.scheduledFor)}. Reply here if that does not work for you.`
-      : "We will text you when we know the day they are coming back."}`;
+    return `${hi} A technician has visited about ${about}, and the work is not yet complete. ${j.scheduledFor
+      ? `The return visit is scheduled for ${visit(j.scheduledFor)}. Please reply here if that time does not work for you.`
+      : "We will text you once the return visit is scheduled."}`;
   }
   if (j.scheduledFor) {
-    return `${hi} Someone is coming about ${about} on ${visit(j.scheduledFor)}. Reply here if that does not work for you.`;
+    return `${hi} A visit about ${about} is scheduled for ${visit(j.scheduledFor)}. Please reply here if that time does not work for you.`;
   }
   if (j.vendorId || j.staffId) {
-    return `${hi} We have someone lined up for ${about} and will text you when we have a time.`;
+    return `${hi} A technician has been assigned to ${about}. We will text you once a visit is scheduled.`;
   }
-  return `${hi} We got your request about ${about} and are lining someone up. If it gets worse, reply here.`;
+  return `${hi} We received your request about ${about} and are assigning a technician. If the problem gets worse, please reply here.`;
 }
 
 /** Two open jobs at one home that say the same thing, which is one repair

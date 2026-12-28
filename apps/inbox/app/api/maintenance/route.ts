@@ -3,7 +3,7 @@ import { supabaseServer, requireStaff } from "@/lib/supabase-server";
 import { canSeeOffice, isDesk, labelOf } from "@/lib/roles";
 import { prettyPhone, realPhone } from "@/lib/format";
 import { reachFor } from "@/lib/reachable";
-import { WRAP_DAYS, type DeskJob, type DeskVendor } from "@/lib/desk";
+import { COMBINED, WRAP_DAYS, type DeskJob, type DeskVendor } from "@/lib/desk";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,7 +34,7 @@ export async function GET() {
   }
 
   const db = await supabaseServer();
-  const [open, shut, trades, vendors, people] = await Promise.all([
+  const [open, shut, trades, vendors, people, twins] = await Promise.all([
     db.from("work_orders").select(JOB)
       .not("status", "in", "(done,cancelled)").order("created_at").limit(1000),
     db.from("work_orders").select(JOB)
@@ -45,13 +45,15 @@ export async function GET() {
       .select("id, full_name, company, phone, preferred, insured_until, vendor_trades(trade_id), vendor_markets(market_id)")
       .eq("party", "vendor").order("full_name"),
     db.from("staff").select("id, full_name, role").eq("active", true).order("full_name"),
+    db.from("work_order_events").select("work_order_id").eq("kind", "cancelled").in("body", COMBINED),
   ]);
-  const failed = open.error ?? shut.error ?? trades.error ?? vendors.error ?? people.error;
+  const failed = open.error ?? shut.error ?? trades.error ?? vendors.error ?? people.error ?? twins.error;
   if (failed) {
     return NextResponse.json(
       { error: `The jobs could not be read: ${failed.message}` }, { status: 500 });
   }
 
+  const combined = new Set((twins.data ?? []).map((e) => e.work_order_id as string));
   const rows = [...(open.data ?? []), ...(shut.data ?? [])];
   const cut = Date.now() - WRAP_DAYS * 864e5;
   const live = rows.filter((r) => !["done", "cancelled"].includes(r.status)
@@ -85,7 +87,7 @@ export async function GET() {
     const where = unit
       ? [...new Set([property, unit.label].filter(Boolean))].join(" · ") || null : null;
     return {
-      id: r.id, summary: r.summary, detail: r.detail, status: r.status,
+      id: r.id, duplicate: r.status === "cancelled" && combined.has(r.id), summary: r.summary, detail: r.detail, status: r.status,
       urgency: r.urgency ?? 3, urgencySet: last.has(`${r.id}:urgency`),
       tradeId: r.trade_id, unitId: r.unit_id, propertyId: unit?.property_id ?? null,
       marketId: unit?.properties?.market_id ?? null, where,

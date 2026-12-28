@@ -2469,7 +2469,7 @@ nothing owed, a settled one a month "overdue", and one nobody has touched.
 ### One screen runs the repairs, and one repair is one ticket
 
 https://app.larabeehomesllc.com/jobs is the maintenance desk (28 December
-2026): **Needs you**, **Under way**, **Finished**. `lib/desk.ts` decides the
+2026): **Needs attention**, **In progress**, **Completed**. `lib/desk.ts` decides the
 ONE next step for a repair and which tab it sits in, and the list, the open
 job and the Messages thread all read that one function. Do not write a second
 answer to "what does this need".
@@ -2477,7 +2477,7 @@ answer to "what does this need".
 116 Tiff Ln was on the books twice: Rent Manager's email opened a ticket, and
 **Create ticket** always opened another. The office typed the vendor in, he
 was not on file, so nobody was saved, the sheet closed, and nothing said so.
-Now a conversation with an open ticket offers **Open ticket**, a vendor can be
+Now a conversation with an open ticket offers **Open work order**, a vendor can be
 saved with no number (`none:<uuid>` in the phone key), and two tickets for the
 same fault at the same home offer **Combine into one**. Combining cancels the
 second and carries its people, dates and photos across; it never deletes, and
@@ -2510,9 +2510,9 @@ as that tenant's record with its address missing. He was right to.
 **A repair arranged by phone still goes on the ticket.** David had been to
 116 Tiff Ln once, arranged by phone, and the only choices were "give it to
 him" (which came straight back, because his day had passed) and "finished".
-**Been out, not finished** records who went and when, and must leave either a
+**Visited, work incomplete** records who went and when, and must leave either a
 day they go back or a day to follow up (`work_orders.follow_up_at`, 079); on
-that day the job returns to Needs you. A follow-up reminds the office and
+that day the job returns to Needs attention. A follow-up reminds the office and
 texts nobody. Any step that moves the job clears it.
 
 What was wrong (`finding`) and the cost are asked when it is finished, never
@@ -2522,6 +2522,18 @@ Earlier repairs at the same home are listed on the job with both.
 **An open form is not a saved one.** The owner opened "Been out, not
 finished", which came up already filled in, had written "David went to site"
 as a note, and asked where it went. Nothing had been saved. A form that is
-open says **Not saved yet**, its button says what it records ("Save that David
-Peede went"), and once saved the list moves to the tab the job is now in and
+open says **Not saved yet**, its button says what it records ("Save visit by
+David Peede"), and once saved the list moves to the tab the job is now in and
 the line at the top names it.
+
+**The wording is professional, and one thing has one name.** "underway is too
+informal" (28 December 2026). The record is a **work order** everywhere a
+person reads it, never a ticket or a job. Statuses are Reported, Assigned,
+Scheduled, Visited, Awaiting parts, Completed. A new label follows these.
+
+**Every search goes through a matcher that forgives, and says when it did.**
+"Lot 48" did not find "Lot #48" on any screen. `lib/find.ts` compares a number
+as a number, however it was written (`#48`, `Rd48`, `048`), and never guesses
+at one: lot 49 is another family. Misspellings, the searcher's or the
+tenant's, come last under **Close spellings**. Open work orders come before
+completed ones in every order, and an open emergency before everything.

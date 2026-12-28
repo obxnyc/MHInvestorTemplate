@@ -12,9 +12,9 @@ const STATUS: Record<string, string> = {
   assigned: "Assigned",
   accepted: "Accepted",
   scheduled: "Scheduled",
-  in_progress: "Under way",
-  needs_parts: "Waiting on parts",
-  done: "Finished",
+  in_progress: "In progress",
+  needs_parts: "Awaiting parts",
+  done: "Completed",
   cancelled: "Cancelled",
 };
 

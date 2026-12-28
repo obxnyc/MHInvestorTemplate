@@ -54,8 +54,8 @@ export async function GET(req: Request) {
        nothing. A company name is what the LLC is called; it is not what
        the person who answers the phone is called. */
     db.from("owners").select("id, name, legal_name, contact_name, statement_email"),
-    db.from("contacts").select("id, full_name, phone, party").limit(500),
-    db.from("work_orders").select("id, summary, status, units(label, properties(name))")
+    db.from("contacts").select("id, full_name, phone, party").limit(5000),
+    db.from("work_orders").select("id, summary, detail, status, units(label, properties(name))")
       .not("status", "in", "(done,cancelled)"),
     /* Who the papers actually went to. On this data it is the ONLY place
        Asli's name exists: the owner row carries no contact name and no
@@ -146,12 +146,15 @@ export async function GET(req: Request) {
       { label: string; properties: { name: string } | null } | null;
     cands.push({
       item: {
-        kind: "job", id: String(j.id), title: jobTitle(String(j.summary)),
+        kind: "job", id: String(j.id), title: jobTitle(String(j.summary), j.detail as string | null),
         sub: [...new Set([unit?.properties?.name, unit?.label].filter(Boolean))].join(" ") || "No address",
         href: `/jobs?job=${j.id}`,
       },
-      text: String(j.summary),
-      also: [unit?.label, unit?.properties?.name].filter(Boolean) as string[],
+      text: jobTitle(String(j.summary), j.detail as string | null),
+      // Home and problem together, so "lot 48 door" is one repair.
+      also: [unit?.label, unit?.properties?.name,
+        [unit?.properties?.name, unit?.label, jobTitle(String(j.summary), j.detail as string | null)]
+          .filter(Boolean).join(" ")].filter(Boolean) as string[],
     });
   }
 

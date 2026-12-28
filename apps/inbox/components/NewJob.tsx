@@ -106,7 +106,7 @@ export default function NewJob(
         }
       } catch {
         setBusy(false);
-        setSaid("The job is open, but the files did not upload. Add them"
+        setSaid("The work order was created, but the files did not upload. Add them"
           + " from the job itself.");
         onMade();
         return;
@@ -119,10 +119,10 @@ export default function NewJob(
   }
 
   return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label="New job"
+    <div className="modal" role="dialog" aria-modal="true" aria-label="New work order"
          onClick={onClose}>
       <form className="sheet wide" onClick={(e) => e.stopPropagation()} onSubmit={create}>
-        <h3>New job</h3>
+        <h3>New work order</h3>
         <p>
           For something you noticed yourself. It lands in the same list as a job
           raised from a tenant&rsquo;s message and closes the same way.
@@ -131,14 +131,14 @@ export default function NewJob(
         {error && <p className="err">{error}</p>}
         {said && <p className="err">{said}</p>}
 
-        <label className="fieldlab" htmlFor="js">What needs doing</label>
+        <label className="fieldlab" htmlFor="js">Issue</label>
         <input id="js" value={summary} required autoFocus
                onChange={(e) => setSummary(e.target.value)}
                placeholder="Gutter hanging off the back of the house" />
 
-        <label className="fieldlab" htmlFor="jw">Where</label>
+        <label className="fieldlab" htmlFor="jw">Address</label>
         <select id="jw" value={unitId} required onChange={(e) => setUnitId(e.target.value)}>
-          <option value="">Pick a property…</option>
+          <option value="">Select a property…</option>
           {(units ?? []).map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
         </select>
         {units?.length === 0 && (
@@ -148,7 +148,7 @@ export default function NewJob(
         )}
 
         <label className="fieldlab" htmlFor="jd">
-          Anything else <span className="opt">— optional</span>
+          Details <span className="opt">— optional</span>
         </label>
         <textarea id="jd" rows={2} value={detail}
                   onChange={(e) => setDetail(e.target.value)}
@@ -162,30 +162,30 @@ export default function NewJob(
               <option value="2">Urgent — this week</option>
               <option value="3">Normal</option>
               <option value="4">When convenient</option>
-              <option value="5">Whenever</option>
+              <option value="5">Low priority</option>
             </select>
           </label>
 
           <label className="fieldlab" htmlFor="jt">
             Trade <span className="opt">— for the price history</span>
             <select id="jt" value={tradeId} onChange={(e) => setTradeId(e.target.value)}>
-              <option value="">Not sure yet</option>
+              <option value="">Not specified</option>
               {trades.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
             </select>
           </label>
         </div>
 
         <label className="fieldlab" htmlFor="jdue">
-          Wanted by <span className="opt">— optional</span>
+          Due date <span className="opt">— optional</span>
         </label>
         <input id="jdue" type="date" value={dueAt}
                onChange={(e) => setDueAt(e.target.value)} />
 
         <label className="fieldlab" htmlFor="jto">
-          Give it to <span className="opt">— or leave it for anyone to pick up</span>
+          Assign to <span className="opt">— or assign later</span>
         </label>
         <select id="jto" value={to} onChange={(e) => setTo(e.target.value)}>
-          <option value="">Nobody yet</option>
+          <option value="">Unassigned</option>
           {people?.staff.length ? (
             <optgroup label="Field staff">
               {people.staff.map((p) => (
@@ -202,13 +202,12 @@ export default function NewJob(
           ) : null}
         </select>
         <p className="hint">
-          Assigning it here does not text anybody. A trade is sent their link
-          when the job is dispatched from the board, so you can write it down
-          now and decide who goes later.
+          Assigning here does not send a text. You can notify the vendor from
+          the work order.
         </p>
 
         <label className="fieldlab" htmlFor="jfiles">
-          Photos or video <span className="opt">— what whoever goes will see</span>
+          Photos or video <span className="opt">— visible to the assignee</span>
         </label>
         <input id="jfiles" type="file" multiple
                accept="image/*,video/*,application/pdf"
@@ -228,15 +227,15 @@ export default function NewJob(
           </p>
         )}
         <p className="hint">
-          Whoever the job goes to sees these on their own page, before they
-          turn up. They stay on the job afterwards.
+          The assignee sees these before the visit, and they stay on the work
+          order.
         </p>
 
         <div className="acts">
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
           <button type="submit" className="btn pri"
                   disabled={busy || summary.trim().length < 3 || !unitId}>
-            {busy ? "Opening…" : "Open the job"}
+            {busy ? "Creating…" : "Create work order"}
           </button>
         </div>
       </form>

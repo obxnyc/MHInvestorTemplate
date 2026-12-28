@@ -3,12 +3,13 @@ import { supabaseServer, requireStaff } from "@/lib/supabase-server";
 import { threadLabel, prettyPhone, timeAgo, initials } from "@/lib/format";
 import Avatar from "@/components/Avatar";
 import { CATEGORIES, CAT_TAB, catLabel, placeName, propertyOf, type Category } from "@/lib/category";
-import { plainSubject } from "@/lib/desk";
+import { plainSubject, urgencyOf } from "@/lib/desk";
+import { find, type Fields } from "@/lib/find";
 import { urgencyLabel } from "@/lib/jobs";
 import Search from "@/components/Search";
 import QueueSelects from "@/components/QueueSelects";
 
-export type ListFilters = { show?: string; who?: string; q?: string; cat?: string };
+export type ListFilters = { show?: string; who?: string; q?: string; cat?: string; sort?: string };
 
 /** The list of conversations, rendered beside whatever is open.
  *
@@ -24,7 +25,12 @@ export default async function ConversationList(
   { filters: ListFilters; selectedId?: string; basePath?: string },
 ) {
   const staff = await requireStaff();
-  const { show = "open", who = "everyone", q = "", cat = "all" } = filters;
+  const { show = "open", who = "everyone", cat = "all" } = filters;
+  const q = (filters.q ?? "").trim();
+  const sort = filters.sort === "oldest" ? "oldest" : "newest";
+  /* Searching looks through open and closed alike: somebody typing a name
+     does not know which it is in, which is why they are typing. */
+  const everywhere = Boolean(q) && ["open", "closed", "unread"].includes(show);
   const supabase = await supabaseServer();
 
   let query = supabase
@@ -33,18 +39,20 @@ export default async function ConversationList(
     // from the literal, and anything it cannot read collapses the result to an
     // error type.
     .select("id, category, source, status, assigned_to, closure_prompts, category_confidence, last_message_at, last_message_preview, subject, private_to, units(label, properties(name, color)), contacts(id, phone, full_name, party, language, unit_id, units(label, properties(name, color))), staff:assigned_to(full_name)")
-    .order("last_message_at", { ascending: false })
-    .limit(200);
+    .order("last_message_at", { ascending: sort === "oldest" })
+    /* Matching is done below, on the name and the home as well as the words,
+       so a search has to be handed every conversation to look through. */
+    .limit(q ? 1000 : 200);
 
-  if (show === "open") query = query.eq("status", "open");
-  if (show === "closed") query = query.eq("status", "closed");
+  if (show === "open" && !everywhere) query = query.eq("status", "open");
+  if (show === "closed" && !everywhere) query = query.eq("status", "closed");
   /* The Unread tab matched NO branch here, so it fell through to no status
      filter at all and showed every conversation, closed ones included -- a
      tab that looked like a filter and was a no-op. Narrowing to open is only
      half of it; which of those are unread cannot be asked of the database,
      because it depends on the newest INBOUND message, so the rest is done
      below once that is known. */
-  if (show === "unread") query = query.eq("status", "open");
+  if (show === "unread" && !everywhere) query = query.eq("status", "open");
   if (show === "closing") query = query.gt("closure_prompts", 0).eq("status", "open");
   if (show === "review") query = query.lt("category_confidence", 0.75).eq("status", "open");
   // The category tab narrows whatever the status tab already chose, so
@@ -52,7 +60,6 @@ export default async function ConversationList(
   if (cat !== "all" && CATEGORIES.includes(cat as Category)) query = query.eq("category", cat);
   if (who === "unclaimed") query = query.is("assigned_to", null);
   if (who === "mine") query = query.eq("assigned_to", staff!.id);
-  if (q) query = query.or(`subject.ilike.%${q}%,last_message_preview.ilike.%${q}%`);
 
   // Conversations with people outside, and threads with colleagues, in one
   // list. You do not keep a second app open to ask Hannah whether she rang the
@@ -67,7 +74,7 @@ export default async function ConversationList(
      every one after it the wrong rows, and it compiles, because the shapes
      are compatible often enough. Already cost a round on the dashboard. */
   const [{ data: rows }, { data: counts }, { count: unclaimed }, { count: closing }, { data: dms },
-         { data: tickets }] =
+         { data: tickets }, { data: said }, { data: urgencies }] =
     await Promise.all([
       query,
       supabase.from("open_category_counts").select("category, total, unclaimed"),
@@ -83,17 +90,31 @@ export default async function ConversationList(
          separating a broken boiler from a wrong number was the shade.
          A ticket is a different KIND of row and now says so. */
       supabase.from("work_orders")
-        .select("conversation_id, urgency, status")
+        .select("id, conversation_id, urgency, status, summary, detail, units(label, properties(name))")
         .not("conversation_id", "is", null)
         .not("status", "in", "(done,cancelled)"),
+      /* What was said earlier in a conversation, not only its last line. */
+      q ? supabase.from("messages").select("conversation_id, body")
+            .order("created_at", { ascending: false }).limit(1000)
+        : Promise.resolve({ data: [] as { conversation_id: string; body: string | null }[] }),
+      supabase.from("work_order_events").select("work_order_id").eq("kind", "urgency"),
     ]);
 
   /** The worst open job on each thread. Worst, not newest: a thread with an
    *  emergency and a nicety on it is an emergency. */
+  const chosen = new Set((urgencies ?? []).map((e) => String(e.work_order_id)));
   const ticketOn = new Map<string, { urgency: number | null; status: string }>();
-  for (const t of (tickets ?? []) as { conversation_id: string | null;
-                                       urgency: number | null; status: string }[]) {
-    if (!t.conversation_id) continue;
+  /** The homes and problems on its open work orders, to be searched by. */
+  const workOn = new Map<string, Work[]>();
+  for (const row of tickets ?? []) {
+    if (!row.conversation_id) continue;
+    // The same answer the Maintenance screen gives, or an emergency there is
+    // an ordinary row here.
+    const t = { ...row, urgency: urgencyOf({ summary: row.summary, detail: row.detail,
+      urgency: row.urgency ?? 3, urgencySet: chosen.has(String(row.id)) }) };
+    const work = workOn.get(t.conversation_id!) ?? [];
+    work.push({ home: t.units as unknown as Homed, title: plainSubject(t.summary) ?? "" });
+    workOn.set(t.conversation_id!, work);
     const had = ticketOn.get(t.conversation_id);
     if (!had || (t.urgency ?? 3) < (had.urgency ?? 3)) {
       ticketOn.set(t.conversation_id, { urgency: t.urgency, status: t.status });
@@ -121,10 +142,7 @@ export default async function ConversationList(
   })
     // Only when nothing narrower is being asked for: a staff thread is not a
     // maintenance request and must not pad out a filtered queue.
-    .filter(() => cat === "all" && who === "everyone" && show !== "closed"
-      && (!q || true))
-    .filter((r) => !q || r.name.toLowerCase().includes(q.toLowerCase())
-      || r.preview.toLowerCase().includes(q.toLowerCase()))
+    .filter(() => cat === "all" && who === "everyone" && (show !== "closed" || everywhere))
     .sort((a, b) => b.at.localeCompare(a.at));
 
   /* IS THERE SOMETHING HERE I HAVE NOT SEEN.
@@ -164,6 +182,11 @@ export default async function ConversationList(
       lastIn.set(m.conversation_id as string, m.created_at as string);
     }
   }
+  const wordsIn = new Map<string, string[]>();
+  for (const m of said ?? []) {
+    const id = String(m.conversation_id);
+    if (m.body) wordsIn.set(id, [...(wordsIn.get(id) ?? []), m.body]);
+  }
   const isUnread = (id: string) => {
     const got = lastIn.get(id);
     if (!got) return false;
@@ -184,10 +207,10 @@ export default async function ConversationList(
    *  deleted show=all, which left the bare path, which means show=open: the tab
    *  lit up and the list stayed exactly as it was. */
   const FILTER_DEFAULT: Record<string, string> =
-    { show: "open", who: "everyone", cat: "all" };
+    { show: "open", who: "everyone", cat: "all", sort: "newest" };
 
   const keep = (extra: Record<string, string>, to = basePath) => {
-    const p = new URLSearchParams({ show, who, cat, ...(q ? { q } : {}), ...extra });
+    const p = new URLSearchParams({ show, who, cat, sort, ...(q ? { q } : {}), ...extra });
     for (const [k, v] of [...p]) if (!v || FILTER_DEFAULT[k] === v) p.delete(k);
     const s = p.toString();
     return s ? `${to}?${s}` : to;
@@ -212,7 +235,7 @@ export default async function ConversationList(
         <div className="tabsrow">
           <div className="tabs">
             {statusTabs.map(([k, label]) => (
-              <Link key={k} href={keep({ show: k })} className={show === k ? "on" : ""}>
+              <Link key={k} href={keep({ show: k })} className={show === k && !everywhere ? "on" : ""}>
                 {label}
               </Link>
             ))}
@@ -222,7 +245,7 @@ export default async function ConversationList(
         {/* Two menus where there were seven chips and two menus. Four rows of
             controls sat above the first message, and somebody new to it had
             to read all of them to learn that none needed pressing. */}
-        <QueueSelects cat={cat} who={who} show={show} cats={catTabs}
+        <QueueSelects cat={cat} who={who} show={show} sort={sort} cats={catTabs}
                       unclaimed={unclaimed ?? 0} closing={closing ?? 0} />
 
         {/* ONE LIST, NEWEST FIRST.
@@ -238,8 +261,9 @@ export default async function ConversationList(
             /* The other half of the Unread tab. It cannot be asked of the
                database because it turns on the newest INBOUND message against
                my own read receipt, neither of which is a column on the row. */
-            ...staffRows.filter((t) => show !== "unread" || t.unread).map((t) => ({
-              at: t.at,
+            ...staffRows.filter((t) => show !== "unread" || everywhere || t.unread).map((t) => ({
+              at: t.at, hot: false, shut: false,
+              find: { words: [t.name, t.preview] } as Fields,
               node: (
               <li key={`dm${t.id}`}>
                 <a href={`/team?t=${t.id}`} data-dm={t.id}
@@ -261,9 +285,11 @@ export default async function ConversationList(
               </li>
               ),
             })),
-            ...(rows ?? []).filter((c) => show !== "unread" || isUnread(c.id))
+            ...(rows ?? []).filter((c) => show !== "unread" || everywhere || isUnread(c.id))
               .map((c) => ({
-              at: c.last_message_at,
+              at: c.last_message_at, shut: c.status === "closed",
+              hot: ticketOn.get(String(c.id))?.urgency === 1,
+              find: fieldsOf(c, wordsIn.get(String(c.id)) ?? [], workOn.get(String(c.id)) ?? []),
               node: ((): React.ReactNode => {
               const contact = c.contacts as unknown as
                 { id: string; phone: string; full_name: string | null; party: string;
@@ -339,7 +365,7 @@ export default async function ConversationList(
                       <span className="prop" title={!prop || prop.exact ? undefined
                         : `From ${name}'s home; none is set on this conversation yet`}>
                         <span className="pname">
-                          {[ticket && c.category === "maintenance" ? "Repair" : catLabel(c.category),
+                          {[ticket && c.category === "maintenance" ? "Work order" : catLabel(c.category),
                             prop ? placeName(prop) : null].filter(Boolean).join(" · ")}
                         </span>
                       </span>
@@ -349,16 +375,34 @@ export default async function ConversationList(
               );
               })(),
             })),
-            ].sort((x, y) => (y.at ?? "").localeCompare(x.at ?? ""));
+            ].sort((x, y) => (sort === "oldest" ? 1 : -1) * (x.at ?? "").localeCompare(y.at ?? ""));
             /* The empty line keys on WHAT IS RENDERED, not on whether the
                query returned anything. With the Unread tab filtering after the
                query, `rows` can be full while the list is empty -- and "No
                conversations match" under a tab that is doing the matching
                reads as a broken screen rather than as good news. */
-            if (feed.length) return feed.map((f) => f.node);
+            const { hits, close } = find(q, feed, (f) => f.find);
+            /* An open emergency stays above everything until it is dealt
+               with, whichever way the dates run. */
+            const hot = hits.filter((f) => f.hot);
+            const rest = hits.filter((f) => !f.hot);
+            const groups: [string, typeof feed][] = [
+              ["Emergencies", hot],
+              ...(q ? [["Open", rest.filter((f) => !f.shut)], ["Closed", rest.filter((f) => f.shut)],
+                       ["Close spellings", close]] as [string, typeof feed][]
+                    : [["Everything else", rest]] as [string, typeof feed][]),
+            ];
+            if (hits.length || close.length) {
+              return groups.filter(([, g]) => g.length).flatMap(([head, g]) => [
+                (q || hot.length > 0) && (
+                  <li key={head} className="rowhead">{head} <span>{g.length}</span></li>
+                ),
+                ...g.map((f) => f.node),
+              ]);
+            }
             return (
               <li className="none">
-                {show === "unread" ? "Nothing unread. Everything here has been seen."
+                {q ? "Nothing matches that." : show === "unread" ? "Nothing unread. Everything here has been seen."
                                    : "No conversations match."}
               </li>
             );
@@ -366,6 +410,25 @@ export default async function ConversationList(
         </ul>
     </div>
   );
+}
+
+type Work = { home: Homed; title: string };
+type Homed = { label: string | null; properties: { name: string } | null } | null;
+
+/** Everything a conversation can be found by: who, where, and what was said. */
+function fieldsOf(
+  c: { subject: string | null; last_message_preview: string | null; units: unknown; contacts: unknown },
+  said: string[], work: Work[],
+): Fields {
+  const who = c.contacts as { full_name: string | null; phone: string | null; units: unknown } | null;
+  const home = (c.units ?? work.find((w) => w.home)?.home ?? who?.units ?? null) as Homed;
+  const tel = who?.phone ?? "";
+  return {
+    place: [home?.properties?.name, home?.label],
+    words: [who?.full_name, c.subject, c.last_message_preview, ...said, ...work.map((w) => w.title)],
+    // Intake files a request with no number under a made-up key.
+    phone: [/^[\d\s().+-]+$/.test(tel) ? tel : null],
+  };
 }
 
 /** Unread, as a dot. The word is there for a screen reader. */

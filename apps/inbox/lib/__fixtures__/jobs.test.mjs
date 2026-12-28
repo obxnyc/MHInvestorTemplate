@@ -16,7 +16,7 @@ const checks = [];
 const t = (n, ok) => checks.push([n, ok]);
 
 // --- what a status is called ---
-t("needs_parts is said the way a person says it", jobStatus("needs_parts") === "Waiting on parts");
+t("needs_parts is said the way a person says it", jobStatus("needs_parts") === "Awaiting parts");
 t("an unknown status is still readable", jobStatus("some_new_thing") === "some new thing");
 t("waiting on somebody is one tone", jobTone("new") === "waiting" && jobTone("assigned") === "waiting");
 t("under way is another", jobTone("in_progress") === "moving" && jobTone("scheduled") === "moving");
