@@ -15,7 +15,7 @@ export type Desk = {
   staff: StaffPerson[]; canEdit: boolean;
 };
 
-const TABS: { id: Step["tab"]; label: string; none: string }[] = [
+export const TABS: { id: Step["tab"]; label: string; none: string }[] = [
   { id: "you", label: "Needs you", none: "Nothing needs you right now." },
   { id: "waiting", label: "Under way", none: "Nobody is out on a repair at the moment." },
   { id: "done", label: "Finished", none: "No finished repairs yet." },
@@ -39,7 +39,6 @@ export default function MaintenanceDesk({ initialJob }: { initialJob: string | n
   const [trade, setTrade] = useState("");
   const [q, setQ] = useState("");
   const [making, setMaking] = useState(false);
-  const [landed, setLanded] = useState(!initialJob);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/maintenance", { cache: "no-store" }).catch(() => null);
@@ -82,13 +81,11 @@ export default function MaintenanceDesk({ initialJob }: { initialJob: string | n
         : byDesk(now)(a.job, b.job)));
   }, [desk]);
 
-  // A link to a job opens the tab that job is on.
-  useEffect(() => {
-    if (landed || !desk) return;
-    const hit = rows.find((r) => r.job.id === initialJob);
-    if (hit) setTab(hit.step.tab);
-    setLanded(true);
-  }, [landed, desk, rows, initialJob]);
+  /* THE LIST FOLLOWS THE OPEN JOB. A repair saved as under way used to drop
+     out of Needs you with nothing to show where it had gone. Only when the
+     job is opened or moves, so a tab pressed by hand stays pressed. */
+  const openTab = rows.find((r) => r.job.id === open)?.step.tab;
+  useEffect(() => { if (openTab) setTab(openTab); }, [open, openTab]);
 
   if (!desk) {
     return (

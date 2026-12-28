@@ -2518,3 +2518,10 @@ texts nobody. Any step that moves the job clears it.
 What was wrong (`finding`) and the cost are asked when it is finished, never
 while it is out: "i dont know what the issue was yet or how much it will be".
 Earlier repairs at the same home are listed on the job with both.
+
+**An open form is not a saved one.** The owner opened "Been out, not
+finished", which came up already filled in, had written "David went to site"
+as a note, and asked where it went. Nothing had been saved. A form that is
+open says **Not saved yet**, its button says what it records ("Save that David
+Peede went"), and once saved the list moves to the tab the job is now in and
+the line at the top names it.

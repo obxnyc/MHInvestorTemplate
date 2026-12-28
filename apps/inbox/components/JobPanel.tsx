@@ -8,7 +8,7 @@ import {
 } from "@/lib/desk";
 import { KEPT_WHOLE, problemsIn } from "@/lib/split";
 import type { DeskRow } from "@/app/api/maintenance/route";
-import type { Desk } from "@/components/MaintenanceDesk";
+import { TABS, type Desk } from "@/components/MaintenanceDesk";
 import { DayTime, PersonPick, dayOf, toInstant } from "@/components/JobPeople";
 import PlaceNeeded from "@/components/PlaceNeeded";
 import SplitJob from "@/components/SplitJob";
@@ -55,6 +55,12 @@ export default function JobPanel(
   const [said, setSaid] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The tab the job was on when the last step was pressed. */
+  const [left, setLeft] = useState<Step["tab"]>(step.tab);
+  /* The button is at the foot of a form that then goes away, so what it did
+     is brought to where the eye can find it. */
+  const told = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (said) told.current?.scrollIntoView({ block: "nearest" }); }, [said]);
   /** What was already picked when "been out" was pressed, so it is not asked twice. */
   const [been, setBeen] = useState<Went | null>(null);
 
@@ -85,7 +91,7 @@ export default function JobPanel(
 
   /** One step. Nothing moves until the server says it took it. */
   async function act(body: Record<string, unknown>, then?: Mode): Promise<boolean> {
-    setBusy(true); setProblem(null); setSaid(null);
+    setBusy(true); setProblem(null); setSaid(null); setLeft(step.tab);
     const res = await fetch(`/api/jobs/${job.id}/step`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -138,7 +144,10 @@ export default function JobPanel(
   const stages: [string, boolean][] = [
     ["Reported", true],
     ["Someone going", Boolean(job.vendorId || job.staffId)],
-    ["Visit set", Boolean(visitAt(job)) || job.status === "in_progress" || job.status === "done"],
+    /* A day on a ticket nobody has been given is not a visit. */
+    [job.status === "in_progress" ? "Been out" : "Visit set",
+      job.status === "in_progress" || job.status === "done"
+      || (Boolean(job.vendorId || job.staffId) && Boolean(visitAt(job)))],
     ["Fixed", job.status === "done"],
   ];
 
@@ -238,8 +247,15 @@ export default function JobPanel(
       )}
 
       <section className={`stepbox t-${mode === "rest" ? step.tab : "you"}`} aria-live="polite">
-        {said && <p className="stepsaid">✓ {said}</p>}
-        <h3>{heading[mode]}</h3>
+        {said && (
+          <p className="stepsaid" ref={told} role="status">
+            ✓ {said}{left !== step.tab && <> This job is now in <b>{TABS.find((t) => t.id === step.tab)!.label}</b>.</>}
+          </p>
+        )}
+        <h3>
+          {heading[mode]}
+          {["been", "later", "done", "date"].includes(mode) && <span className="unsaved">Not saved yet</span>}
+        </h3>
         {problem && <p className="err" role="alert">{problem}</p>}
 
         {!desk.canEdit ? <p className="stepwhy">You can read this but not change it.</p> : <>
@@ -660,7 +676,7 @@ function Been(
                   followUp: back ? null : toInstant(ask, "08:00"),
                   ...(!job.who ? { toKind: kind, toId: id, tradeId } : {}),
                 })}>
-          {busy ? "Saving…" : "Save as under way"}
+          {busy ? "Saving…" : name === "them" ? "Save this visit" : `Save that ${name} went`}
         </button>
       </div>
       <p className="stepwhy">
@@ -911,6 +927,7 @@ function NoteBox({ onSave }: { onSave: (note: string) => Promise<boolean> }) {
       <input value={v} placeholder="Add a note to this repair" aria-label="Note"
              onChange={(e) => setV(e.target.value)} />
       <button type="submit" className="btn" disabled={!v.trim()}>Add</button>
+      {v.trim() && <p className="stepwhy">A note is kept here to read. It does not move the job along; the box at the top does.</p>}
     </form>
   );
 }

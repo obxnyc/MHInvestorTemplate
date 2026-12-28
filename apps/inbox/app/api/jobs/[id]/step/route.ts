@@ -226,7 +226,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         return no("The job is marked as under way, but its history was not saved.", 500);
       }
       if (back) await logJob(db, id, "scheduled", `${name} is going back ${day(back)}`, by);
-      return ok({ said: back ? `Under way. Going back ${day(back)}.` : `Under way. This comes back to Needs you ${dayOnly(follow!)}.` });
+      return ok({ said: `Saved. ${name} went${went ? ` ${dayOnly(went)}` : ""}${
+        back ? ` and is going back ${day(back)}.` : `. Follow up ${dayOnly(follow!)}.`}` });
     }
 
     case "follow": {
