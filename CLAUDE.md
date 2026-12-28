@@ -2407,20 +2407,24 @@ soonest, and the county list behind them to find more. It is on the header,
 because the lesson of Jobs is that a screen nobody can reach is the same as
 no screen.
 
-**`mhp_owners` had row level security turned OFF, and `anon` held SELECT,
-INSERT, UPDATE, DELETE and TRUNCATE on it.** The anon key is in the browser
-bundle by definition, so 3,575 owners' names and addresses were readable by
-anyone who opened the page source, and the table was emptiable by the same
-person. Every other acquisitions table had been given RLS and an office
-policy. The one with the data in it was missed — and nothing would ever have
-said so, because the app reads it with the service role and works either way.
-**A table with no policy and no screen is a hole nobody trips over.** 077
-closes it, and asks afterwards whether it closed rather than taking the
-absence of an error as an answer.
+**`mhp_owners` is a VIEW, and the list was never public.** This file used to
+say it was a table with row level security off that anyone with the browser's
+key could read and empty. Checked on 28 December 2026 by asking as that key:
+"permission denied for table mhp_parcels". The view is `security_invoker`, so
+it reads `mhp_parcels` as whoever is asking, and `anon` has nothing there. A
+grant list says what a role was handed, not what it can read. **Before calling
+something exposed, `set local role anon` in a read-only transaction and select
+from it.**
 
-`mhp_leads.owner_key` is deliberately **not** a foreign key: the owner table
-is bulk-loaded and will be reloaded, and a cascade would take the stage, the
-phone number and the notes with it. So the route asks whether the owner
+The first 077 was written for a table and would have failed on its first line,
+under four checks that matched its text and passed. It now takes the leftover
+`anon` grants off the view (they open nothing today and would open everything
+if the view were re-created without `security_invoker`) and adds the
+acquisitions area. `owner-list-check.mjs` runs it in a real Postgres as each
+role.
+
+`mhp_leads.owner_key` is deliberately **not** a foreign key: it cannot
+point at a view, and a lead must outlive a change in the county's records. So the route asks whether the owner
 exists instead — a lead filed against a mistyped key is one no screen will
 ever show again, which from the chair is indistinguishable from the save
 having failed.

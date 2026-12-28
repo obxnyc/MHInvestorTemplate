@@ -1,80 +1,63 @@
 -- 077 — What we are trying to buy
 --
--- The acquisitions tables have been in the schema with nothing reading or
--- writing them: 3,575 rows in `mhp_owners`, 6,267 in `mhp_parcels`, and
--- `mhp_leads`, `mhp_touches`, `brokers`, `broker_touches`, `broker_listings`
--- and `acquisition_settings` all empty. The sourcing was done and the working
--- end was never built. This file is the database half of building it.
+-- The acquisitions tables were in the schema with nothing reading or writing
+-- them until /buying. This is the database half of that screen: who may see
+-- the county list, and the leads worked off it.
 --
--- Three things, and the first is a hole rather than a feature.
+-- REWRITTEN 28 December 2026, before it was ever applied. The first version
+-- said `mhp_owners` was a table with row level security turned off, readable
+-- by anyone holding the public key. It is a VIEW, and it was never readable
+-- that way:
 --
--- 1. `mhp_owners` HAS ROW LEVEL SECURITY TURNED OFF and `anon` holds
---    SELECT, INSERT, UPDATE, DELETE and TRUNCATE on it. The anon key is in
---    the browser bundle by definition, so every one of those 3,575 owner
---    records -- name, mailing address, what they own and what it is assessed
---    at -- is readable by anyone who opens the page source, and the table can
---    be emptied by anyone who does. Every other acquisitions table was given
---    RLS and an office policy; this one was missed. It is the table with the
---    data in it.
+--   * 070 made it `security_invoker = true`, so it reads `mhp_parcels` with
+--     the rights of whoever is asking, not of whoever made it.
+--   * 069 took every right on `mhp_parcels` away from `anon` and gave the
+--     table an office-only policy.
 --
--- 2. `mhp_leads.owner_key` is the primary key of the lead and points at
---    `mhp_owners.key`, which has NO UNIQUE INDEX -- in fact `mhp_owners` has
---    no indexes at all. All 3,575 keys happen to be distinct today. Nothing
---    says they must be, and a duplicate key means one lead row standing for
---    two owners, with somebody's notes on the wrong one.
+-- Asked of the live database as `anon`: "permission denied for table
+-- mhp_parcels". As a signed-in person who is not staff: no rows. A view has
+-- no row level security of its own to turn on, which is what "off" meant, and
+-- the first version would have failed on its first statement.
 --
---    Deliberately NOT a foreign key. This table is bulk-loaded from county
---    records and will be reloaded; a foreign key would either refuse the
---    reload or, with `on delete cascade`, quietly take the stage, the phone
---    number and the notes somebody typed along with it. A lead whose owner
---    row has gone is a lead that still says what was agreed on the phone.
+-- What IS wrong is smaller. Supabase's default privileges hand every new
+-- object in `public` to `anon`, and nobody took them back off the view. Today
+-- they open nothing. The day somebody re-creates the view and forgets
+-- `security_invoker`, they open all of it. So:
 --
--- 3. The area. `staff.hidden_areas` (072) is on the person rather than the
---    role -- Alex and Natashia are both Office and only one of them sees the
---    distributions -- and what the company is trying to buy and for how much
---    belongs in that family. `acquisitions` joins the four that exist, with
---    the same restrictive policies, so the rows are not one direct database
---    call away either. Nobody has it hidden by default: `hidden_areas`
---    defaults to empty and who has what hidden is set on the People screen,
---    never here, so a re-run cannot put back something since shown.
+-- 1. The public key loses every right on the view, and the signed-in role
+--    keeps SELECT and nothing else, on the view and on the parcels under it.
+--    The screen reads both with the service role, which is not touched.
 --
--- Safe to re-run.
+-- 2. The area. `staff.hidden_areas` (072) is on the person rather than the
+--    role, and what the company is trying to buy belongs in that family. The
+--    policy goes on `mhp_parcels` and the view follows it, because the view
+--    asks as the reader. Nobody has it hidden by default, and who has what
+--    hidden is set on the People screen, never here, so a re-run cannot put
+--    back something since shown.
+--
+-- No unique index on the owner key, which the first version wanted: a view
+-- cannot carry one, and does not need one. The key is a hash of exactly the
+-- three things the view groups by, so it is one row per key already.
+--
+-- `mhp_leads.owner_key` is still deliberately not a foreign key. It could not
+-- point at a view, and a lead whose owner has gone from the county's records
+-- is a lead that still says what was agreed on the phone.
+--
+-- Changes no rows. Safe to re-run.
 
 -- ---------------------------------------------------------------------------
--- 1. mhp_owners is not public data
+-- 1. Only what each role needs
 -- ---------------------------------------------------------------------------
-alter table mhp_owners enable row level security;
+-- Said again rather than assumed: this is the one setting that keeps the list
+-- behind the policy on the table underneath.
+alter view mhp_owners set (security_invoker = true);
 
-drop policy if exists office_reads_mhp_owners on mhp_owners;
-create policy office_reads_mhp_owners on mhp_owners
-  for select using (staff_has_role(variadic array['admin'::staff_role, 'office'::staff_role]));
-
--- `anon` has no business with this table at all. The revoke is what actually
--- shuts the door for a reader -- enabling RLS without a policy would too, but
--- a policy added later for one purpose should not hand the browser the lot.
-revoke all on mhp_owners from anon;
-
--- Writes arrive through the service role (the loader) and nowhere else. RLS
--- with a select-only policy already refuses them; the grants are revoked as
--- well so that the day somebody adds a broader policy, the grant is not
--- sitting there waiting. `mhp_parcels` carries the same pointless write
--- grants behind an RLS that refuses them, so it gets the same treatment.
-revoke insert, update, delete, truncate on mhp_owners from authenticated;
-revoke insert, update, delete, truncate on mhp_parcels from authenticated;
-grant select on mhp_owners to authenticated;
+revoke all on mhp_owners, mhp_parcels from anon;
+revoke all on mhp_owners, mhp_parcels from authenticated;
+grant select on mhp_owners, mhp_parcels to authenticated;
 
 -- ---------------------------------------------------------------------------
--- 2. One row per owner key
--- ---------------------------------------------------------------------------
-create unique index if not exists mhp_owners_key_once on mhp_owners (key);
-
--- The list is filtered by county and sorted by size. 3,575 rows is small
--- enough that a sequential scan costs nothing, so this is for the day the
--- loader brings in the rest of the state rather than for today.
-create index if not exists mhp_owners_county on mhp_owners (counties);
-
--- ---------------------------------------------------------------------------
--- 3. The acquisitions area
+-- 2. The acquisitions area
 -- ---------------------------------------------------------------------------
 do $$
 declare t text;
@@ -82,68 +65,63 @@ begin
   -- 072 made this. Said out loud, because the alternative is "function
   -- area_hidden does not exist" against a `create policy` and a guess about
   -- which migration is missing.
-  if to_regproc('public.area_hidden(text)') is null then
+  if to_regprocedure('public.area_hidden(text)') is null then
     raise exception 'area_hidden() is missing -- apply 072-private-record-watch first';
   end if;
 
-  foreach t in array array['mhp_owners', 'mhp_parcels', 'mhp_leads', 'mhp_touches',
+  -- Not `mhp_owners`: a policy cannot be put on a view.
+  -- `(select ...)` so it is asked once per query rather than once per row,
+  -- which on 6,267 parcels is the difference that matters.
+  foreach t in array array['mhp_parcels', 'mhp_leads', 'mhp_touches',
                            'brokers', 'broker_touches', 'broker_listings',
                            'acquisition_settings'] loop
-    if to_regclass('public.' || t) is null then continue; end if;
     execute format('drop policy if exists hidden_area on %I', t);
     execute format(
       'create policy hidden_area on %I as restrictive for all '
-      || 'using (not area_hidden(%L)) with check (not area_hidden(%L))',
+      || 'using ((select not area_hidden(%L))) with check ((select not area_hidden(%L)))',
       t, 'acquisitions', 'acquisitions');
   end loop;
 end $$;
 
 -- ---------------------------------------------------------------------------
 -- Ask whether it worked, rather than taking the absence of an error as an
--- answer. Running 038 taught that a grant to a role that does not exist is an
--- error and that a revoke can be a no-op; both are the sort of thing that
--- reads as applied and is not.
+-- answer.
 -- ---------------------------------------------------------------------------
 do $$
-declare n int;
+declare n int; o text; p text;
 begin
+  if not exists (select 1 from pg_class where oid = 'public.mhp_owners'::regclass
+                  and 'security_invoker=true' = any(reloptions)) then
+    raise exception 'mhp_owners does not run with the rights of whoever is asking';
+  end if;
+
   if not (select relrowsecurity from pg_class
-          where oid = 'public.mhp_owners'::regclass) then
-    raise exception 'mhp_owners still has row level security turned off';
+          where oid = 'public.mhp_parcels'::regclass) then
+    raise exception 'mhp_parcels has row level security turned off';
   end if;
 
-  select count(*) into n from information_schema.role_table_grants
-   where table_schema = 'public' and table_name = 'mhp_owners' and grantee = 'anon';
-  if n > 0 then
-    raise exception 'anon still holds % grants on mhp_owners', n;
-  end if;
-
-  select count(*) into n from information_schema.role_table_grants
-   where table_schema = 'public' and table_name in ('mhp_owners', 'mhp_parcels')
-     and grantee = 'authenticated'
-     and privilege_type in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE');
-  if n > 0 then
-    raise exception 'authenticated can still write the county tables (% grants)', n;
-  end if;
-
-  select count(*) into n from pg_policies
-   where schemaname = 'public' and tablename = 'mhp_owners'
-     and policyname = 'office_reads_mhp_owners';
-  if n <> 1 then
-    raise exception 'mhp_owners has no office read policy';
-  end if;
+  -- The effective right, which counts one inherited from PUBLIC as well as
+  -- one granted by name.
+  foreach o in array array['public.mhp_owners', 'public.mhp_parcels'] loop
+    foreach p in array array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE'] loop
+      if has_table_privilege('anon', o, p) then
+        raise exception 'anon still holds % on %', p, o;
+      end if;
+      if p <> 'SELECT' and has_table_privilege('authenticated', o, p) then
+        raise exception 'authenticated still holds % on %', p, o;
+      end if;
+    end loop;
+    if not has_table_privilege('service_role', o, 'SELECT') then
+      raise exception 'the app can no longer read %', o;
+    end if;
+  end loop;
 
   select count(*) into n from pg_policies
    where schemaname = 'public' and policyname = 'hidden_area'
-     and tablename in ('mhp_owners', 'mhp_parcels', 'mhp_leads', 'mhp_touches',
-                       'brokers', 'broker_touches', 'broker_listings',
-                       'acquisition_settings');
-  if n <> 8 then
-    raise exception 'the acquisitions area covers % of 8 tables', n;
-  end if;
-
-  if not exists (select 1 from pg_indexes where schemaname = 'public'
-                  and tablename = 'mhp_owners' and indexname = 'mhp_owners_key_once') then
-    raise exception 'mhp_owners.key is still not unique';
+     and permissive = 'RESTRICTIVE'
+     and tablename in ('mhp_parcels', 'mhp_leads', 'mhp_touches', 'brokers',
+                       'broker_touches', 'broker_listings', 'acquisition_settings');
+  if n <> 7 then
+    raise exception 'the acquisitions area covers % of 7 tables', n;
   end if;
 end $$;
