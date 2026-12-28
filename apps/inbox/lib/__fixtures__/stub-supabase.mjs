@@ -179,7 +179,58 @@ const WO = (o) => ({ detail: null, trade_id: null, assigned_vendor: null, assign
   scheduled_for: null, due_at: null, follow_up_at: null, finding: null, completed_at: null, cost_cents: null, invoice_ref: null, source_message: null,
   reported_photos: [], completion_photos: [], completion_waiver: null, ...o });
 
+/* EVICTIONS, every name invented. One case at each kind of step, in no
+   useful order, so a list sorted by date and one left as it came differ. */
+const nyDay = (ms) => new Date(ms).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+const DAY = 864e5;
+const EVICTION = (id, who, home, o, facts = {}) => ({
+  id, rm_tenant_id: null, contact_id: null, unit_id: null, property_id: "p2", status: "preparing",
+  approved_by: null, approved_at: null, filed_on: null, envelope: null, case_number: null, court_at: null,
+  court_place: null, service_on: null, served_on: null, served_how: null, returned_why: null, judgment_on: null, money_cents: null, appeal_on: null, writ_on: null,
+  lockout_at: null, possession_on: null, closed_on: null, closed_why: null, created_by: DESK,
+  created_at: iso(now - 40 * DAY), updated_at: iso(now - DAY), ...o,
+  facts: { county: "Pasquotank",
+    plaintiff: { name: "Maple Row Homes LLC", street: "10 Example Rd", city: "Elizabeth City, NC 27909",
+      county: "Pasquotank", phone: "(252) 555-0100" },
+    signer: "Robin Vale", signerStreet: "10 Example Rd", signerCity: "Elizabeth City, NC 27909", signerKnows: true,
+    defendants: who.map((name) => ({ name, street: home, city: "Elizabeth City, NC 27909", county: "Pasquotank",
+      phone: "(252) 555-0142", military: "no", militaryFacts: "Searched the SCRA website on this date. No active duty found." })),
+    premises: `${home}, Elizabeth City, NC 27909`, housing: "conventional", rentCents: 95000, per: "month",
+    rentDueOn: nyDay(now - 27 * DAY), leaseEndsOn: "", lease: "written", ground: "rent", breach: "",
+    pastDueCents: 142500, damageCents: null, damage: "", homeOwner: "landlord", federal: "no",
+    demandOn: nyDay(now - 22 * DAY), demandMethod: "hand", ...facts },
+});
+const FILED = { status: "filed", approved_by: DESK, approved_at: iso(now - 12 * DAY), filed_on: nyDay(now - 11 * DAY),
+  envelope: "8800001" };
+const EVICTIONS = [
+  EVICTION("ev1", ["Corliss Wetherby"], "18 Sample Ln", {}, { signerKnows: false, homeOwner: "", federal: "",
+    lease: "", ground: "", demandOn: "" }),
+  EVICTION("ev2", ["Bram Tolliver", "Odette Tolliver-Kensington"], "1140 Example Park Rd, Lot 22", {}),
+  EVICTION("ev3", ["Imogen Farrow"], "7 Placeholder Ct", { approved_by: DESK, approved_at: iso(now - DAY) }),
+  EVICTION("ev4", ["Lucan Merriweather"], "44 Sample Ln", { ...FILED, case_number: "26CV000001-690",
+    court_at: iso(now + 6 * DAY), service_on: nyDay(now - 4 * DAY), served_on: nyDay(now - 2 * DAY), served_how: "posted", court_place: "Courtroom B, Pasquotank County Courthouse" }),
+  EVICTION("ev5", ["Tamsin Oakhurst"], "52 Sample Ln", { ...FILED, case_number: "26CV000002-690", court_at: iso(now - DAY),
+    service_on: nyDay(now - 6 * DAY) }),
+  EVICTION("ev6", ["Piers Hollander"], "61 Sample Ln", { ...FILED, status: "judgment", case_number: "26CV000003-690",
+    judgment_on: nyDay(now - 35 * DAY), money_cents: 142500 }),
+  EVICTION("ev7", ["Sorrel Whitlock"], "75 Sample Ln", { ...FILED, status: "possession", case_number: "26CV000004-690",
+    judgment_on: nyDay(now - 30 * DAY), writ_on: nyDay(now - 12 * DAY), possession_on: nyDay(now - 3 * DAY) }),
+  EVICTION("ev8", ["Edmund Larkspur"], "80 Sample Ln", { status: "closed", closed_on: nyDay(now - 9 * DAY),
+    closed_why: "Tenant paid in full" }),
+];
 const TABLES = {
+  eviction_cases: EVICTIONS,
+  eviction_events: [
+    { id: "ee1", case_id: "ev4", at: iso(now - 11 * DAY), by_staff: DESK, who_name: "Dana Reese",
+      body: "Filed with the court, envelope 8800001" },
+    { id: "ee2", case_id: "ev4", at: iso(now - 9 * DAY), by_staff: null, who_name: "Court notice",
+      body: "Accepted by the clerk. Case number 26CV000001-690" },
+  ],
+  court_filings: [
+    { id: "cf1", case_number: "26CV000001-690", envelope_number: "8800001", status: "Accepted",
+      filing_type: "Complaint", created_at: iso(now - 9 * DAY), document_url: "https://example.com/stamped",
+      lead_file: "complaint.pdf" },
+  ],
   calls: CALLS,
   phone_people: [
     { id: "pp1", full_name: "Hannah Pappas", active: true },
@@ -477,6 +528,14 @@ const TABLES = {
      stacked lists, so the twenty-hour-old one sat on top. A fixture where
      both are the same age cannot tell the merged order from the stacked one. */
   contacts: [
+    /* Two tenants a case can be started for, names invented. */
+    { id: "ct20", phone: "+12525550161", full_name: "Quillfeather, Jonah", party: "current_tenant",
+      rm_tenant_id: 901, language: null, unit_id: "u4", email: null,
+      units: { label: "1140 Example Park Rd, Lot #07",
+        properties: { name: "Example Park", address: "1140 Example Park Rd, Elizabeth City, NC 27909" } } },
+    { id: "ct21", phone: "+12525550162", full_name: "Quillfeather, Mabel", party: "current_tenant",
+      rm_tenant_id: 902, language: null, unit_id: "u1", email: null,
+      units: { label: "9 Sample Ln", properties: { name: "9 Sample Ln", address: "9 Sample Ln, Hertford, NC 27944" } } },
     { id: "ct1", phone: "+12526422995", full_name: null, party: "unknown",
       language: null, unit_id: null, units: null, email: null },
     /* A REQUEST FROM RENT MANAGER: no number, no email, and a stand-in in
@@ -706,6 +765,7 @@ const TABLES = {
    order-check.mjs failed on "three rows are listed" -- which is the check
    doing its job about the wrong thing. A harness that depends on accumulated
    state fails for reasons that have nothing to do with the code. */
+for (const u of TABLES.units) u.tenant_rent_cents ??= null;
 const SEED = structuredClone(TABLES);
 
 createServer((req, res) => {
@@ -820,6 +880,9 @@ createServer((req, res) => {
       const made = list.map((row, i) => ({
         id: row.id ?? `${table}-${(TABLES[table] ?? []).length + i + 1}`,
         created_at: new Date().toISOString(),
+        /* Every column, the way Postgres fills the ones left out. */
+        ...(table === "eviction_cases" ? { ...EVICTION("x", [], "", {}), id: `ev${TABLES[table].length + i + 1}` } : {}),
+        ...(table === "eviction_events" ? { at: new Date().toISOString() } : {}),
         ...(table === "work_order_events" ? { at: new Date().toISOString() } : {}),
         ...row,
       }));

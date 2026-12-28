@@ -160,6 +160,15 @@ const checks = [
   ["envelope number dedupes redelivery", cf.envelopeNumber === "7689456"],
   ["stamped-copy link captured", !!cf.documentUrl?.includes("ViewDocuments")],
   ["submitted timestamp parsed", !!cf.submittedAt],
+  // Before the clerk accepts it, the subject names the ENVELOPE as the case.
+  ["an envelope number is not read as a case number",
+    parseCourtFiling({ ...COURT_FILING, subject: "Filing Submitted for Case: 8834501; Envelope Number: 8834501",
+      text: "Filing Submitted\nEnvelope Number: 8834501" }).caseNumber === null],
+  ["empty clerk comments are not the next line of the email", cf.comments === null],
+  ["a rejection carries the clerk's reason",
+    parseCourtFiling({ ...COURT_FILING, text: COURT_FILING.text.replaceAll("Accepted", "Rejected")
+      .replace("Rejected Comments\t", "Rejected Comments\tSummons form is out of date") }).comments
+      === "Summons form is out of date"],
   // A court filing must never become a conversation in the shared inbox.
   ["court filing does not route into the shared inbox",
     routeEmail(COURT_FILING) === null],

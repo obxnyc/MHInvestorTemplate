@@ -26,6 +26,7 @@ const BAR: (Page | { label: string; under: Page[] })[] = [
   { href: "/jobs", label: "Maintenance", who: "office" },
   { label: "Tenants", under: [
     { href: "/leasing", label: "Leasing", who: "office" },
+    { href: "/evictions", label: "Evictions", who: "admin" },
   ] },
   { label: "Properties", under: [
     { href: "/properties", label: "Properties", who: "all" },

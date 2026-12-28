@@ -2538,6 +2538,32 @@ at one: lot 49 is another family. Misspellings, the searcher's or the
 tenant's, come last under **Close spellings**. Open work orders come before
 completed ones in every order, and an open emergency before everything.
 
+### Evictions: the app prepares, a person files
+
+https://app.larabeehomesllc.com/evictions (081, 28 December 2026). Admins only,
+the same as Court filings and for the same reason. `lib/evictions.ts` holds
+every waiting period with the statute beside it and the ONE next step;
+`lib/court-forms.ts` is what goes in each box of the courts' own forms.
+
+**Nothing is filed without Cade's approval of that case**, kept in the
+database as well as the route, and any change to the details takes it off.
+A standing or pre-signed signature is not used: a signature certifies that the
+signer read THAT paper (Rule 11), the signer needs first-hand knowledge (G.S.
+7A-223), and the military declaration is made under penalty of perjury.
+
+No outside program can file: eFile takes a signed-in person. The password is
+never asked for or kept. The courts' website forbids spiders and batch
+processes and refuses this container, so the blank PDFs have to come from a
+person's browser. Court dates can be looked up by case number, with no login,
+at https://portal-nc.tylertech.cloud/Portal/
+
+`openEvictions(rmTenantIds)` takes no client on purpose: under an office
+person's client the answer to "is this tenant in court" is "none", with no
+error, and the rent texts would go on.
+
+No lawyer has read any of it. The $136 filing fee is from the company's own
+receipt of 1 December 2026; the courts' help page still said $96.
+
 ### Seven places across the top, whatever is built next
 
 "i dont want the top bar getting too crowded" (28 December 2026). Cade chose
@@ -2550,6 +2576,6 @@ compares, because the bar used to offer field staff screens that sent them
 back to the inbox.
 
 A menu with one page left for somebody is shown as that page by its own name,
-so **Tenants reads "Leasing" until Collections or Evictions is on main**. On a
+so **Tenants reads "Leasing" for the office**, who are not offered Evictions. On a
 phone a tap on a heading opens its menu; with a mouse, hovering opens it and a
 click goes to the first page.
