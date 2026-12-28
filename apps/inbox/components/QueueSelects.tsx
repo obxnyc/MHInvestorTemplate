@@ -9,9 +9,9 @@ import { useRouter, useSearchParams } from "next/navigation";
  *  closed. One menu for two settings in the address, because they were never
  *  used together and two menus asked people to work out how they combined. */
 export default function QueueSelects(
-  { cat, cats, who, show, unclaimed, closing }:
+  { cat, cats, who, show, sort, unclaimed, closing }:
   { cat: string; cats: [string, string, number][];
-    who: string; show: string; unclaimed: number; closing: number },
+    who: string; show: string; sort: string; unclaimed: number; closing: number },
 ) {
   const router = useRouter();
   const params = useSearchParams();
@@ -42,17 +42,22 @@ export default function QueueSelects(
       <select value={cat} aria-label="What it is about"
               onChange={(e) => go({ cat: e.target.value === "all" ? null : e.target.value })}>
         {cats.map(([k, label, n]) => (
-          <option key={k} value={k}>{k === "all" ? "All topics" : label} ({n})</option>
+          <option key={k} value={k}>{k === "all" ? "All categories" : `${label} (${n})`}</option>
         ))}
       </select>
       <select value={now} aria-label="Which conversations"
               onChange={(e) => go(MORE[e.target.value] ?? MORE[""]!)}>
-        <option value="">Everyone&rsquo;s</option>
-        <option value="mine">Mine</option>
-        <option value="unclaimed">Nobody&rsquo;s yet{unclaimed ? ` (${unclaimed})` : ""}</option>
+        <option value="">All staff</option>
+        <option value="mine">Assigned to me</option>
+        <option value="unclaimed">Unassigned{unclaimed ? ` (${unclaimed})` : ""}</option>
         <option value="closing">Ready to close{closing ? ` (${closing})` : ""}</option>
-        <option value="review">Topic not certain</option>
+        <option value="review">Needs category review</option>
         <option value="all">Open and closed</option>
+      </select>
+      <select value={sort} aria-label="Order"
+              onChange={(e) => go({ sort: e.target.value === "newest" ? null : e.target.value })}>
+        <option value="newest">Newest first</option>
+        <option value="oldest">Oldest first</option>
       </select>
     </div>
   );

@@ -28,7 +28,9 @@ export type Hit<T> = {
 
 const fold = (s: string) =>
   (s ?? "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9\s#]/g, " ").replace(/\s+/g, " ").trim();
+    // "Lot #48", "Lot #048" and "Rd48" are all lot 48 to whoever is typing.
+    .replace(/[^a-z0-9\s]/g, " ").replace(/\b([a-z]+)(\d)/g, "$1 $2")
+    .replace(/\b0+(?=\d)/g, "").replace(/\s+/g, " ").trim();
 
 const words = (s: string) => fold(s).split(" ").filter(Boolean);
 

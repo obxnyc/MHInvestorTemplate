@@ -39,13 +39,13 @@ export function PersonPick(
   );
   const about = (v: DeskVendor, why: string) =>
     [v.company && v.company !== v.name ? v.company : null, why,
-      v.canText ? null : "no mobile number yet"].filter(Boolean).join(", ");
+      v.canText ? null : "no mobile number"].filter(Boolean).join(", ");
 
   return (
     <div className="picks">
       {offers.map((o) => row(`contact:${o.vendor.id}`, o.vendor.name, about(o.vendor, o.why)))}
       {!offers.length && label && !adding && (
-        <p className="pickhint">Nobody on file does {label.toLowerCase()} yet.</p>
+        <p className="pickhint">No vendor on file for {label.toLowerCase()}.</p>
       )}
       {/* Whoever is chosen is always on show, wherever they came from. */}
       {rest.filter((v) => everyone || value === `contact:${v.id}`).map((v) => row(`contact:${v.id}`, v.name,
@@ -62,11 +62,11 @@ export function PersonPick(
       ) : (
         <div className="pickmore">
           <button type="button" className="linkbtn" onClick={() => setAdding(true)}>
-            + Add someone new
+            + Add vendor
           </button>
           {!everyone && (rest.length > 0 || staff.length > 0) && (
             <button type="button" className="linkbtn" onClick={() => setMore(true)}>
-              Show everyone else
+              Show all
             </button>
           )}
         </div>
@@ -115,7 +115,7 @@ function AddPerson(
         <input type="tel" value={phone} placeholder="(252) 555-0142"
                onChange={(e) => setPhone(e.target.value)} />
       </label>
-      <label>What they do
+      <label>Trade
         <select value={trade} onChange={(e) => setTrade(e.target.value)}>
           <option value="">Choose…</option>
           {trades.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
@@ -123,7 +123,7 @@ function AddPerson(
       </label>
       <label className="tickline">
         <input type="checkbox" checked={first} onChange={(e) => setFirst(e.target.checked)} />
-        Suggest them first for this work
+        Preferred vendor for this trade
       </label>
       {problem && <p className="err">{problem}</p>}
       <div className="stepacts">

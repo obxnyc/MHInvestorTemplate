@@ -110,9 +110,9 @@ export default function PlaceNeeded(
   if (shut) {
     return (
       <section className="unplaced shut" role="alert">
-        <p className="unplaced-head">Which home is this about?</p>
+        <p className="unplaced-head">Confirm the address</p>
         <button type="button" className="btn" onClick={() => setShut(false)}>
-          Choose the home
+          Select a home
         </button>
       </section>
     );
@@ -120,15 +120,15 @@ export default function PlaceNeeded(
 
   return (
     <section className="unplaced" role="alert">
-      <p className="unplaced-head">Which home is this about?</p>
+      <p className="unplaced-head">Confirm the address</p>
       <p className="unplaced-why">
         {hint ? (
           <>This came in for <b>{hint}</b>. That is what Rent Manager calls
             it, and no property here matches.</>
         ) : (
-          <>This request did not say which home it is for.</>
+          <>This request did not include an address.</>
         )}{" "}
-        Nobody can be sent until we know.
+        A vendor can be assigned once the address is set.
       </p>
 
       {/* WHO IT IS, on the same card and for the same reason. A request
@@ -212,7 +212,7 @@ export default function PlaceNeeded(
         </>
       ) : browsing && !look && !group && !within.id ? null : (
         <p className="unplaced-why">
-          Nothing here looks like it. It needs to be added.
+          No match found. Please add the property.
         </p>
       )}
 
@@ -235,7 +235,7 @@ export default function PlaceNeeded(
           <div className="unplaced-acts">
             <button className="btn pri" disabled={busy || name.trim().length < 3}
                     onClick={() => claim({ create: { name, address, kind, lot } })}>
-              {busy ? "Adding…" : "Add it and file this here"}
+              {busy ? "Adding…" : "Add and save"}
             </button>
             <button className="btn" disabled={busy} onClick={() => setAdding(false)}>
               Cancel

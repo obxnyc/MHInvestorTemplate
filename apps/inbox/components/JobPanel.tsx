@@ -124,31 +124,31 @@ export default function JobPanel(
   const siblings = job.requestId ? desk.jobs.filter((j) => j.id !== job.id
     && j.requestId === job.requestId && j.status !== "cancelled" && j.id !== twin?.id) : [];
   const level = urgencyOf(job);
-  const who = job.who ?? "them";
+  const who = job.who ?? "the vendor";
 
   const heading: Record<Mode, string> = {
-    place: "Which home is this?",
-    assign: job.who ? "Give it to someone else" : "Who is going?",
-    date: `When is ${who} going?`,
+    place: "Confirm the address",
+    assign: job.who ? "Reassign" : "Assign vendor",
+    date: `Schedule visit with ${who}`,
     ask: step.say,
-    parts: job.status === "needs_parts" ? "Has the part come in?" : "What are you waiting for?",
-    done: "Mark it finished",
-    been: "Been out, not finished yet",
-    later: `Remind me to follow up with ${who}`,
-    tenant: `Let ${first(job.tenant?.name)} know`,
-    cancel: "Not needed any more?",
-    split: "Split into separate jobs",
+    parts: job.status === "needs_parts" ? "Have the parts arrived?" : "Awaiting parts",
+    done: "Mark completed",
+    been: "Visited, work incomplete",
+    later: `Set follow-up with ${who}`,
+    tenant: `Notify ${first(job.tenant?.name)}`,
+    cancel: "Cancel work order",
+    split: "Split into separate work orders",
     rest: step.say,
   };
 
   const stages: [string, boolean][] = [
     ["Reported", true],
-    ["Someone going", Boolean(job.vendorId || job.staffId)],
+    ["Assigned", Boolean(job.vendorId || job.staffId)],
     /* A day on a ticket nobody has been given is not a visit. */
-    [job.status === "in_progress" ? "Been out" : "Visit set",
+    [job.status === "in_progress" ? "Visited" : "Scheduled",
       job.status === "in_progress" || job.status === "done"
       || (Boolean(job.vendorId || job.staffId) && Boolean(visitAt(job)))],
-    ["Fixed", job.status === "done"],
+    ["Completed", job.status === "done"],
   ];
 
   return (
@@ -160,7 +160,7 @@ export default function JobPanel(
         <div className="jpname">
           <h2>{title}</h2>
           <p>
-            {job.where ?? "No address yet"}
+            {job.where ?? "Address not set"}
             {job.tenant?.name ? ` · ${job.tenant.name}` : ""}
             {job.tenant?.tel && <> · <a href={`tel:${job.tenant.tel}`}>{job.tenant.phone}</a></>}
           </p>
@@ -172,7 +172,7 @@ export default function JobPanel(
             <option value={2}>Urgent</option>
             <option value={3}>Normal</option>
             <option value={4}>When convenient</option>
-            <option value={5}>Whenever</option>
+            <option value={5}>Low priority</option>
           </select>
         )}
       </header>
@@ -186,7 +186,7 @@ export default function JobPanel(
       {twin && desk.canEdit && (
         <div className="jptwin">
           <p>
-            <b>This looks like it is written down twice.</b> Another open ticket at the same
+            <b>Possible duplicate.</b> Another open work order at the same
             home says &ldquo;{jobTitle(twin.summary, twin.detail)}&rdquo;.
           </p>
           <div className="stepacts">
@@ -206,10 +206,10 @@ export default function JobPanel(
                       if (!res?.ok) { setProblem(out.error ?? "That did not go through."); return; }
                       await reload(); onOpen(keep.id);
                     }}>
-              Combine into one
+              Combine work orders
             </button>
             <button type="button" className="btn" onClick={() => onOpen(twin.id)}>
-              Look at the other one
+              View the other work order
             </button>
           </div>
         </div>
@@ -217,7 +217,7 @@ export default function JobPanel(
 
       {!twin && problems.length > 1 && mode !== "split" && desk.canEdit && (
         <div className="jptwin">
-          <p><b>This request looks like {problems.length} different problems.</b></p>
+          <p><b>This request appears to include {problems.length} separate issues.</b></p>
           <ol>
             {problems.map((p) => (
               <li key={p.title}>{p.title}{label(p.tradeId) && <span> · {label(p.tradeId)}</span>}</li>
@@ -226,9 +226,9 @@ export default function JobPanel(
           <div className="stepacts">
             <button type="button" className="btn pri" disabled={busy}
                     onClick={() => void act({ action: "split", parts: problems })}>
-              Split into {problems.length} jobs
+              Split into {problems.length} work orders
             </button>
-            <button type="button" className="btn" onClick={() => setMode("split")}>Change the wording</button>
+            <button type="button" className="btn" onClick={() => setMode("split")}>Edit details</button>
             <button type="button" className="btn" disabled={busy}
                     onClick={() => void act({ action: "whole" })}>Keep as one</button>
           </div>
@@ -240,7 +240,7 @@ export default function JobPanel(
           From the same request:{" "}
           {siblings.map((s) => (
             <button key={s.id} type="button" className="linkbtn" onClick={() => onOpen(s.id)}>
-              {jobTitle(s.summary, s.detail)}{s.status === "done" ? " (finished)" : ""}
+              {jobTitle(s.summary, s.detail)}{s.status === "done" ? " (completed)" : ""}
             </button>
           ))}
         </p>
@@ -249,7 +249,7 @@ export default function JobPanel(
       <section className={`stepbox t-${mode === "rest" ? step.tab : "you"}`} aria-live="polite">
         {said && (
           <p className="stepsaid" ref={told} role="status">
-            ✓ {said}{left !== step.tab && <> This job is now in <b>{TABS.find((t) => t.id === step.tab)!.label}</b>.</>}
+            ✓ {said}{left !== step.tab && <> Moved to <b>{TABS.find((t) => t.id === step.tab)!.label}</b>.</>}
           </p>
         )}
         <h3>
@@ -258,7 +258,7 @@ export default function JobPanel(
         </h3>
         {problem && <p className="err" role="alert">{problem}</p>}
 
-        {!desk.canEdit ? <p className="stepwhy">You can read this but not change it.</p> : <>
+        {!desk.canEdit ? <p className="stepwhy">You have view-only access.</p> : <>
         {mode === "place" && (job.conversationId ? (
           <PlaceNeeded conversationId={job.conversationId} hint={job.placeHint}
                        contact={job.tenant ? {
@@ -285,39 +285,39 @@ export default function JobPanel(
           return v ? (
             <p className="stepwhy">
               {v.phone ? <>Call {v.name} on <a href={`tel:${v.phone.replace(/[^\d+]/g, "")}`}>{v.phone}</a>. </> : null}
-              Is it done?
+              Is the work complete?
             </p>
-          ) : <p className="stepwhy">Is it done?</p>;
+          ) : <p className="stepwhy">Is the work complete?</p>;
         })()}
         {mode === "ask" && (
           <div className="stepacts">
-            <button type="button" className="btn pri" onClick={() => setMode("done")}>Yes, it&rsquo;s fixed</button>
+            <button type="button" className="btn pri" onClick={() => setMode("done")}>Work completed</button>
             {step.need === "follow" ? (
               <button type="button" className="btn" onClick={() => setMode("later")}>
-                Not yet, remind me again
+                Not yet, set another follow-up
               </button>
             ) : (
               <button type="button" className="btn" onClick={() => { setBeen(null); setMode("been"); }}>
-                Been out, not finished
+                Visited, work incomplete
               </button>
             )}
             <button type="button" className="btn" onClick={() => setMode("date")}>
-              {step.need === "follow" ? "They gave me a day" : "Didn\u2019t go, set a new day"}
+              {step.need === "follow" ? "Schedule visit" : "No visit, reschedule"}
             </button>
-            <button type="button" className="btn" onClick={() => setMode("parts")}>Waiting on a part</button>
+            <button type="button" className="btn" onClick={() => setMode("parts")}>Awaiting parts</button>
           </div>
         )}
 
         {mode === "parts" && (job.status === "needs_parts" ? (
           <div className="stepacts">
-            <button type="button" className="btn pri" onClick={() => setMode("date")}>Yes, set the visit</button>
+            <button type="button" className="btn pri" onClick={() => setMode("date")}>Yes, schedule visit</button>
             <button type="button" className="btn" disabled={busy}
                     onClick={() => void act({ action: "parts", note: "still not in" }, "rest")}>
               Not yet
             </button>
           </div>
         ) : (
-          <Sentence busy={busy} label="Which part? (optional)" button="Save"
+          <Sentence busy={busy} label="Part needed (optional)" button="Save"
                     onSave={(note) => void act({ action: "parts", note }, tell)} />
         ))}
 
@@ -363,7 +363,7 @@ export default function JobPanel(
         )}
 
         {mode === "cancel" && (
-          <Sentence busy={busy} label="Why is it not needed?" button="Cancel this repair" min={3}
+          <Sentence busy={busy} label="Reason for cancelling" button="Cancel work order" min={3}
                     onSave={(note) => void act({ action: "cancel", note }, "rest")} />
         )}
 
@@ -372,7 +372,7 @@ export default function JobPanel(
             {nextUp && (
               <button type="button" className={step.tab === "you" ? "btn" : "btn pri"}
                       onClick={() => onOpen(nextUp.id)} title={nextUp.title}>
-                Go to the next one
+                Next work order
               </button>
             )}
             {step.need && <button type="button" className="btn pri" onClick={() => setMode(start(step))}>
@@ -384,30 +384,30 @@ export default function JobPanel(
         <nav className="stepelse" aria-label="Other things you can do">
           {mode !== start(step) && mode !== "rest" && (
             <button type="button" className="linkbtn" onClick={() => { setProblem(null); setMode(start(step)); }}>
-              Go back
+              Back
             </button>
           )}
           {!shut && job.who && mode !== "done" && mode !== "ask" && (
-            <button type="button" className="linkbtn" onClick={() => { setBeen(null); setMode("done"); }}>It&rsquo;s finished</button>
+            <button type="button" className="linkbtn" onClick={() => { setBeen(null); setMode("done"); }}>Mark completed</button>
           )}
           {!shut && job.who && mode !== "been" && mode !== "ask" && (
             <button type="button" className="linkbtn" onClick={() => { setBeen(null); setMode("been"); }}>
-              Been out, not finished
+              Visited, work incomplete
             </button>
           )}
           {!shut && job.who && mode !== "date" && mode !== "ask" && (
             <button type="button" className="linkbtn" onClick={() => setMode("date")}>
-              {job.scheduledFor ? "Change the day" : "Set the day"}
+              {job.scheduledFor ? "Reschedule" : "Schedule visit"}
             </button>
           )}
           {!shut && job.who && mode !== "later" && mode !== "ask" && (
-            <button type="button" className="linkbtn" onClick={() => setMode("later")}>Remind me to follow up</button>
+            <button type="button" className="linkbtn" onClick={() => setMode("later")}>Set follow-up</button>
           )}
           {!shut && job.who && mode !== "parts" && mode !== "ask" && job.status !== "needs_parts" && (
-            <button type="button" className="linkbtn" onClick={() => setMode("parts")}>Waiting on a part</button>
+            <button type="button" className="linkbtn" onClick={() => setMode("parts")}>Awaiting parts</button>
           )}
           {!shut && job.who && mode !== "assign" && (
-            <button type="button" className="linkbtn" onClick={() => setMode("assign")}>Send someone else</button>
+            <button type="button" className="linkbtn" onClick={() => setMode("assign")}>Reassign</button>
           )}
           {canTell && mode !== "tenant" && (
             <button type="button" className="linkbtn" onClick={() => { setSaid(null); setMode("tenant"); }}>
@@ -416,22 +416,22 @@ export default function JobPanel(
           )}
           {!shut && mode !== "split" && problems.length < 2 && (
             <button type="button" className="linkbtn" onClick={() => setMode("split")}>
-              More than one problem?
+              Split work order
             </button>
           )}
           {!shut && mode !== "cancel" && (
-            <button type="button" className="linkbtn" onClick={() => setMode("cancel")}>Not needed</button>
+            <button type="button" className="linkbtn" onClick={() => setMode("cancel")}>Cancel work order</button>
           )}
           {shut && (
             <button type="button" className="linkbtn" disabled={busy}
-                    onClick={() => void act({ action: "reopen" })}>Reopen it</button>
+                    onClick={() => void act({ action: "reopen" })}>Reopen</button>
           )}
         </nav>
         </>}
       </section>
 
       <section className="jpsec">
-        <h3>What was reported</h3>
+        <h3>Reported issue</h3>
         <p className="jpwords">{words && words !== title ? words : title}</p>
         <p className="jpsmall">
           Reported {when(job.createdAt)}
@@ -439,7 +439,7 @@ export default function JobPanel(
         </p>
         {detail && detail.before.length > 0 && <Shots files={detail.before} />}
         {!shut && desk.canEdit && (
-          <AddFiles label="Add a photo of the problem" onFiles={async (files) => {
+          <AddFiles label="Add a photo of the issue" onFiles={async (files) => {
             const err = await attach(job.id, files, false);
             setProblem(err); await look();
           }} />
@@ -449,24 +449,24 @@ export default function JobPanel(
       {job.conversationId && (
         <section className="jpsec">
           <h3>Messages with {first(job.tenant?.name)}</h3>
-          <Lines lines={detail?.tenantSaid ?? null} them={first(job.tenant?.name)} none="Nothing said by text yet." />
-          <Link className="linkbtn" href={`/c/${job.conversationId}`}>Open the whole conversation</Link>
+          <Lines lines={detail?.tenantSaid ?? null} them={first(job.tenant?.name)} none="No messages yet." />
+          <Link className="linkbtn" href={`/c/${job.conversationId}`}>View full conversation</Link>
         </section>
       )}
 
       {job.vendorId && (
         <section className="jpsec">
           <h3>Messages with {who}</h3>
-          <Lines lines={detail?.vendorSaid ?? null} them={who} none="Nothing by text yet." />
+          <Lines lines={detail?.vendorSaid ?? null} them={who} none="No messages yet." />
           {detail?.vendorThread && (
-            <Link className="linkbtn" href={`/c/${detail.vendorThread}`}>Open the whole conversation</Link>
+            <Link className="linkbtn" href={`/c/${detail.vendorThread}`}>View full conversation</Link>
           )}
         </section>
       )}
 
       {detail && (detail.after.length > 0 || detail.waiver) && (
         <section className="jpsec">
-          <h3>Finished work</h3>
+          <h3>Completed work</h3>
           {detail.waiver && <p className="jpwords">{detail.waiver}</p>}
           <Shots files={detail.after} />
         </section>
@@ -477,12 +477,12 @@ export default function JobPanel(
       <Before job={job} desk={desk} onOpen={onOpen} />
 
       <section className="jpsec">
-        <h3>What has happened</h3>
+        <h3>Activity</h3>
         {lost && <p className="err">{lost}</p>}
         <ul className="jplog">
           {(detail?.events ?? []).map((e) => (
             <li key={e.id}>
-              <span>{e.kind === "tenant_told" ? `Told ${first(job.tenant?.name)}: ${e.body}` : e.body}</span>
+              <span>{e.kind === "tenant_told" ? `Notified ${first(job.tenant?.name)}: ${e.body}` : e.body}</span>
               <small>{when(e.at)}{e.who ? ` · ${e.who}` : ""}</small>
             </li>
           ))}
@@ -531,14 +531,14 @@ function Assign(
 
   return (
     <>
-      <label className="steplab">Kind of work
+      <label className="steplab">Trade
         <select value={tradeId} onChange={(e) => {
           const next = e.target.value;
           setTrade(next);
           const best = offersFor(next || null, job, desk.vendors, desk.jobs)[0];
           setTo(best ? `contact:${best.vendor.id}` : "");
         }}>
-          <option value="">Not sure</option>
+          <option value="">Not specified</option>
           {desk.trades.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
         </select>
       </label>
@@ -547,15 +547,15 @@ function Assign(
 
       {to && (
         <>
-          <p className="steplab">Day of the visit <span className="opt">(leave blank if you don&rsquo;t know yet)</span></p>
+          <p className="steplab">Visit date <span className="opt">(leave blank if not yet known)</span></p>
           <DayTime day={day} time={time} onDay={setDay} onTime={setTime} />
-          {past && <p className="steplab">That day has passed. How did it go?</p>}
+          {past && <p className="steplab">That date has passed. What was the outcome?</p>}
           {!past && vendor?.canText && (
-            <label className="steplab">The text to {person}
+            <label className="steplab">Text message to {person}
               <textarea rows={5} value={draft} onChange={(e) => setDraft(e.target.value)} />
               <span className="stepwhy">
-                A link to their job page is added at the end. They can give a day, send photos and
-                send the invoice from it.
+                A link to their work orders is added at the end, where they can provide a date, photos
+                and the invoice.
               </span>
             </label>
           )}
@@ -563,9 +563,9 @@ function Assign(
             {past ? (
               <>
                 <button type="button" className="btn pri" onClick={() => onBeen(went)}>
-                  Been out, not finished
+                  Visited, work incomplete
                 </button>
-                <button type="button" className="btn" onClick={() => onDone(went)}>It&rsquo;s fixed</button>
+                <button type="button" className="btn" onClick={() => onDone(went)}>Work completed</button>
               </>
             ) : vendor?.canText ? (
               <>
@@ -573,29 +573,29 @@ function Assign(
                   {busy ? "Sending…" : `Text ${person}`}
                 </button>
                 <button type="button" className="btn" disabled={busy} onClick={() => go("told")}>
-                  I already told them
+                  Already notified
                 </button>
               </>
             ) : (
               <button type="button" className="btn pri" disabled={busy} onClick={() => go("told")}>
-                {busy ? "Saving…" : kind === "staff" ? `Give it to ${person}` : `I already told ${person}`}
+                {busy ? "Saving…" : kind === "staff" ? `Assign to ${person}` : `Assign ${person} without a text`}
               </button>
             )}
           </div>
           {!past && vendor && !vendor.canText && (
             <p className="stepwhy">
-              There is no mobile number for {person}, so call them first, then press this. No text is sent. Add the number
+              There is no mobile number for {person}, so please call them. No text is sent. Add the number
               on <Link href="/people?tab=vendors">the vendor list</Link> and you can text them from here.
             </p>
           )}
-          {!past && kind === "staff" && <p className="stepwhy">{person} gets a notification in the app.</p>}
+          {!past && kind === "staff" && <p className="stepwhy">{person} will be notified in the app.</p>}
         </>
       )}
       {!past && (
         <p className="stepwhy beenask">
-          Has someone been already?{" "}
-          <button type="button" className="linkbtn" onClick={() => onBeen(went)}>Yes, but it&rsquo;s not finished</button>
-          <button type="button" className="linkbtn" onClick={() => onDone(went)}>Yes, and it&rsquo;s fixed</button>
+          Already visited?{" "}
+          <button type="button" className="linkbtn" onClick={() => onBeen(went)}>Work incomplete</button>
+          <button type="button" className="linkbtn" onClick={() => onDone(went)}>Work completed</button>
         </p>
       )}
     </>
@@ -613,7 +613,7 @@ function SetDate(
       <DayTime day={day} time={time} onDay={setDay} onTime={setTime} />
       <div className="stepacts">
         <button type="button" className="btn pri" disabled={busy || !iso} onClick={() => onSave(iso!)}>
-          {busy ? "Saving…" : "Save the day"}
+          {busy ? "Saving…" : "Save visit"}
         </button>
       </div>
     </>
@@ -648,24 +648,24 @@ function Been(
     <>
       {!job.who && (
         <>
-          <p className="steplab">Who went?</p>
+          <p className="steplab">Who visited?</p>
           <PersonPick offers={offers} vendors={desk.vendors} staff={desk.staff} trades={desk.trades}
                       tradeId={tradeId} value={to} onChange={setTo} onAdded={reload} />
         </>
       )}
-      <label className="steplab">What day did they go?
+      <label className="steplab">Visit date
         <input type="date" value={day} max={today} onChange={(e) => setDay(e.target.value)} />
       </label>
-      <p className="steplab">When are they going back? <span className="opt">(leave blank if you don&rsquo;t know yet)</span></p>
+      <p className="steplab">Return visit <span className="opt">(leave blank if not yet scheduled)</span></p>
       <DayTime day={back} time={time} onDay={setBack} onTime={setTime} />
-      {tooEarly && <p className="err">Pick a day and time that is still to come.</p>}
+      {tooEarly && <p className="err">Choose a future date and time.</p>}
       {!back && (
-        <label className="steplab">If you hear nothing, follow up with {name} on
+        <label className="steplab">Follow up with {name} on
           <input type="date" value={ask} min={dayOf(Date.now() + 864e5)} onChange={(e) => setAsk(e.target.value)} />
-          <span className="stepwhy">The job comes back to Needs you that morning.</span>
+          <span className="stepwhy">This returns to Needs attention that morning.</span>
         </label>
       )}
-      <label className="steplab">Anything to remember? <span className="opt">(optional)</span>
+      <label className="steplab">Notes <span className="opt">(optional)</span>
         <input value={note} onChange={(e) => setNote(e.target.value)} />
       </label>
       <div className="stepacts">
@@ -676,11 +676,11 @@ function Been(
                   followUp: back ? null : toInstant(ask, "08:00"),
                   ...(!job.who ? { toKind: kind, toId: id, tradeId } : {}),
                 })}>
-          {busy ? "Saving…" : name === "them" ? "Save this visit" : `Save that ${name} went`}
+          {busy ? "Saving…" : name === "them" ? "Save visit" : `Save visit by ${name}`}
         </button>
       </div>
       <p className="stepwhy">
-        Nobody is texted. What was wrong and what it cost can wait until it is finished.
+        No text is sent. The cause and cost can be added when the work is completed.
       </p>
     </>
   );
@@ -697,19 +697,19 @@ function Later(
   const [note, setNote] = useState("");
   return (
     <>
-      <label className="steplab">What day?
+      <label className="steplab">Follow-up date
         <input type="date" value={on} min={dayOf(Date.now() + 864e5)} onChange={(e) => setOn(e.target.value)} />
       </label>
-      <label className="steplab">What did they say? <span className="opt">(optional)</span>
+      <label className="steplab">Notes <span className="opt">(optional)</span>
         <input value={note} onChange={(e) => setNote(e.target.value)} />
       </label>
       <div className="stepacts">
         <button type="button" className="btn pri" disabled={busy || on <= dayOf(Date.now())}
                 onClick={() => onSave({ on: toInstant(on, "08:00"), note: note.trim() })}>
-          {busy ? "Saving…" : "Remind me"}
+          {busy ? "Saving…" : "Save follow-up"}
         </button>
       </div>
-      <p className="stepwhy">The job comes back to Needs you that morning. Nobody is texted.</p>
+      <p className="stepwhy">This returns to Needs attention that morning. No text is sent.</p>
     </>
   );
 }
@@ -736,38 +736,38 @@ function Finish(
   const name = job.who ?? desk.vendors.find((v) => v.id === id)?.name
     ?? desk.staff.find((s) => s.id === id)?.name ?? null;
   const quick = [
-    name ? `${name} told us it is fixed.` : null,
-    job.tenant?.name ? `${first(job.tenant.name)} told us it is working.` : null,
-    "I saw it working myself.",
+    name ? `${name} confirmed the work is complete.` : null,
+    job.tenant?.name ? `${first(job.tenant.name)} confirmed it is working.` : null,
+    "I verified the work in person.",
   ].filter((x): x is string => Boolean(x));
 
   return (
     <>
       {!job.who && (
         <>
-          <p className="steplab">Who did it?</p>
+          <p className="steplab">Completed by</p>
           <PersonPick offers={offers} vendors={desk.vendors} staff={desk.staff} trades={desk.trades}
                       tradeId={tradeId} value={to} onChange={setTo} onAdded={reload} />
         </>
       )}
-      <label className="steplab">What day?
+      <label className="steplab">Completion date
         <input type="date" value={day} max={today} onChange={(e) => setDay(e.target.value)} />
       </label>
-      <p className="steplab">How do you know it&rsquo;s fixed?</p>
+      <p className="steplab">How was completion confirmed?</p>
       <div className="quick">
         {quick.map((s) => (
           <button key={s} type="button" className={`daybtn${how === s ? " on" : ""}`}
                   onClick={() => setHow(s)}>{s}</button>
         ))}
       </div>
-      <textarea rows={2} value={how} aria-label="How you know it is fixed"
-                placeholder="Or say it in your own words" onChange={(e) => setHow(e.target.value)} />
-      <AddFiles label={proof ? `${proof} finished photo${proof === 1 ? "" : "s"} added. Add more` : "Or add a photo of the finished work"}
+      <textarea rows={2} value={how} aria-label="How completion was confirmed"
+                placeholder="Or enter your own" onChange={(e) => setHow(e.target.value)} />
+      <AddFiles label={proof ? `${proof} completion photo${proof === 1 ? "" : "s"} added. Add more` : "Or add a photo of the completed work"}
                 onFiles={onPhotos} />
-      <label className="steplab">What was wrong? <span className="opt">(optional)</span>
+      <label className="steplab">Cause <span className="opt">(optional)</span>
         <input value={finding} placeholder="Bad thermostat, replaced it" onChange={(e) => setFinding(e.target.value)} />
       </label>
-      <label className="steplab">What did it cost? <span className="opt">(leave blank if you don&rsquo;t know yet)</span>
+      <label className="steplab">Cost <span className="opt">(leave blank if not yet known)</span>
         <input inputMode="decimal" value={cost} placeholder="$" onChange={(e) => setCost(e.target.value)} />
       </label>
       <div className="stepacts">
@@ -779,7 +779,7 @@ function Finish(
                   when: day === today ? null : toInstant(day, "17:00"),
                   ...(!job.who && id ? { toKind: kind, toId: id, tradeId } : {}),
                 })}>
-          {busy ? "Saving…" : "Mark it finished"}
+          {busy ? "Saving…" : "Mark completed"}
         </button>
       </div>
     </>
@@ -812,8 +812,8 @@ function TellTenant(
   return (
     <>
       <p className="stepwhy">
-        Goes by {job.reach.by === "email" ? `email to ${job.reach.to}` : `text to ${job.tenant?.phone}`}.
-        Change anything you like first.
+        Sent by {job.reach.by === "email" ? `email to ${job.reach.to}` : `text to ${job.tenant?.phone}`}.
+        Review and edit before sending.
       </p>
       <textarea rows={4} value={text} aria-label="Message" onChange={(e) => setText(e.target.value)} />
       {problem && <p className="err" role="alert">{problem}</p>}
@@ -855,7 +855,7 @@ function PickHome({ busy, onPick }: { busy: boolean; onPick: (id: string) => voi
   return (
     <>
       <select value={id} aria-label="Home" onChange={(e) => setId(e.target.value)}>
-        <option value="">Pick a home…</option>
+        <option value="">Select a home…</option>
         {units.map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
       </select>
       <div className="stepacts">
@@ -924,10 +924,10 @@ function NoteBox({ onSave }: { onSave: (note: string) => Promise<boolean> }) {
       e.preventDefault();
       if (v.trim() && await onSave(v.trim())) setV("");
     }}>
-      <input value={v} placeholder="Add a note to this repair" aria-label="Note"
+      <input value={v} placeholder="Add a note" aria-label="Note"
              onChange={(e) => setV(e.target.value)} />
       <button type="submit" className="btn" disabled={!v.trim()}>Add</button>
-      {v.trim() && <p className="stepwhy">A note is kept here to read. It does not move the job along; the box at the top does.</p>}
+      {v.trim() && <p className="stepwhy">Notes are for reference only and do not change the status. Use the options at the top to update it.</p>}
     </form>
   );
 }
@@ -942,7 +942,7 @@ function Before({ job, desk, onOpen }: { job: DeskRow; desk: Desk; onOpen: (id: 
   if (!past.length) return null;
   return (
     <section className="jpsec">
-      <h3>Earlier repairs at this home</h3>
+      <h3>Repair history at this home</h3>
       <ul className="jplog">
         {past.slice(0, 8).map((j) => (
           <li key={j.id}>
@@ -983,17 +983,17 @@ function Costs({ job, desk, reload }: { job: DeskRow; desk: Desk; reload: () => 
 
   return (
     <section className="jpsec">
-      <h3>What was wrong, and the cost</h3>
+      <h3>Cause and cost</h3>
       {job.status !== "done" && !job.finding && !job.costCents && (
-        <p className="jpsmall">Not known yet. Fill these in whenever you hear.</p>
+        <p className="jpsmall">Not yet known. Add these when available.</p>
       )}
-      <input className="wrongbox" value={finding} placeholder="What was wrong" aria-label="What was wrong"
+      <input className="wrongbox" value={finding} placeholder="Cause" aria-label="Cause"
              disabled={!desk.canEdit} onChange={(e) => setFinding(e.target.value)}
              onBlur={() => { if (finding.trim() !== (job.finding ?? "")) void save({ finding }); }} />
       <div className="jpcost">
-        <select value={job.tradeId ?? ""} aria-label="Kind of work" disabled={!desk.canEdit}
+        <select value={job.tradeId ?? ""} aria-label="Trade" disabled={!desk.canEdit}
                 onChange={(e) => void save({ tradeId: e.target.value })}>
-          <option value="">Kind of work</option>
+          <option value="">Trade</option>
           {desk.trades.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
         </select>
         <label className="moneybox">
@@ -1012,8 +1012,8 @@ function Costs({ job, desk, reload }: { job: DeskRow; desk: Desk; reload: () => 
       </div>
       {bench && (
         <p className="jpsmall">
-          Usually about {money(bench.median)} ({money(bench.low)} to {money(bench.high)},
-          from {bench.count} before).
+          Typical cost {money(bench.median)} ({money(bench.low)} to {money(bench.high)},
+          from {bench.count} previous).
         </p>
       )}
     </section>

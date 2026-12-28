@@ -2,8 +2,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { timeAgo } from "@/lib/format";
 import {
-  byDesk, jobTitle, nextStep, tradeFromText, urgencyOf, type DeskVendor, type Step,
+  deskOrder, jobTitle, jobWords, nextStep, ORDERS, tradeFromText, urgencyOf,
+  type DeskVendor, type Order, type Step,
 } from "@/lib/desk";
+import { find } from "@/lib/find";
 import type { DeskRow } from "@/app/api/maintenance/route";
 import NewJob from "@/components/NewJob";
 import JobPanel from "@/components/JobPanel";
@@ -16,13 +18,14 @@ export type Desk = {
 };
 
 export const TABS: { id: Step["tab"]; label: string; none: string }[] = [
-  { id: "you", label: "Needs you", none: "Nothing needs you right now." },
-  { id: "waiting", label: "Under way", none: "Nobody is out on a repair at the moment." },
-  { id: "done", label: "Finished", none: "No finished repairs yet." },
+  { id: "you", label: "Needs attention", none: "Nothing needs attention right now." },
+  { id: "waiting", label: "In progress", none: "No work orders are in progress." },
+  { id: "done", label: "Completed", none: "No completed work orders yet." },
 ];
 
 /** Refreshed this often, and whenever the window is looked at again. */
 const EVERY = 45_000;
+const ORDER_KEY = "maintenance-order";
 
 /**
  * Every repair, run from one screen by one person.
@@ -38,7 +41,20 @@ export default function MaintenanceDesk({ initialJob }: { initialJob: string | n
   const [open, setOpen] = useState<string | null>(initialJob);
   const [trade, setTrade] = useState("");
   const [q, setQ] = useState("");
+  const [order, setOrder] = useState<Order>("newest");
   const [making, setMaking] = useState(false);
+
+  /* The order somebody picked is still picked tomorrow. */
+  useEffect(() => {
+    try {
+      const was = ORDERS.find((o) => o.id === localStorage.getItem(ORDER_KEY));
+      if (was) setOrder(was.id);
+    } catch { /* no storage: the usual order */ }
+  }, []);
+  const reorder = (how: Order) => {
+    setOrder(how);
+    try { localStorage.setItem(ORDER_KEY, how); } catch { /* this visit only */ }
+  };
 
   const load = useCallback(async () => {
     const res = await fetch("/api/maintenance", { cache: "no-store" }).catch(() => null);
@@ -76,13 +92,11 @@ export default function MaintenanceDesk({ initialJob }: { initialJob: string | n
   const rows = useMemo(() => {
     const now = Date.now();
     return (desk?.jobs ?? []).map((job) => ({ job, step: nextStep(job, now) }))
-      .sort((a, b) => (a.step.tab === "done" && b.step.tab === "done"
-        ? (b.job.completedAt ?? "").localeCompare(a.job.completedAt ?? "")
-        : byDesk(now)(a.job, b.job)));
-  }, [desk]);
+      .sort((a, b) => deskOrder(order, now)(a.job, b.job));
+  }, [desk, order]);
 
-  /* THE LIST FOLLOWS THE OPEN JOB. A repair saved as under way used to drop
-     out of Needs you with nothing to show where it had gone. Only when the
+  /* THE LIST FOLLOWS THE OPEN JOB. A repair saved as in progress used to drop
+     out of Needs attention with nothing to show where it had gone. Only when the
      job is opened or moves, so a tab pressed by hand stays pressed. */
   const openTab = rows.find((r) => r.job.id === open)?.step.tab;
   useEffect(() => { if (openTab) setTab(openTab); }, [open, openTab]);
@@ -97,16 +111,26 @@ export default function MaintenanceDesk({ initialJob }: { initialJob: string | n
   }
 
   const tradeOf = (j: DeskRow) => j.tradeId ?? tradeFromText(j.summary, j.detail);
-  const needle = q.trim().toLowerCase();
-  const matches = (j: DeskRow) =>
-    (!trade || tradeOf(j) === trade)
-    && (!needle || [jobTitle(j.summary, j.detail), j.where, j.tenant?.name, j.who, j.detail]
-      .some((x) => x?.toLowerCase().includes(needle)));
-
-  const kept = rows.filter((r) => matches(r.job));
+  const needle = q.trim();
+  const kind = new Map(desk.trades.map((t) => [t.id, t.label]));
+  const { hits: kept, close } = find(needle,
+    rows.filter((r) => !trade || tradeOf(r.job) === trade), ({ job: j }) => ({
+      place: [j.where],
+      words: [jobTitle(j.summary, j.detail), jobWords(j.summary, j.detail), j.tenant?.name, j.who,
+        j.finding, j.where ? null : j.placeHint, tradeOf(j), kind.get(tradeOf(j) ?? "")],
+      phone: [j.tenant?.phone],
+    }));
   /* Searching looks everywhere: somebody typing a name does not know which
      tab it is on, which is the reason they are typing. */
-  const shown = needle ? kept : kept.filter((r) => r.step.tab === tab);
+  /* A combined duplicate is found by searching, and is not a finished repair. */
+  const groups: { head: string | null; rows: typeof rows }[] = needle
+    ? [
+        { head: "Open", rows: kept.filter((r) => r.step.tab !== "done") },
+        { head: "Completed", rows: kept.filter((r) => r.step.tab === "done") },
+        { head: "Close spellings", rows: close },
+      ].filter((g) => g.rows.length)
+    : [{ head: null, rows: kept.filter((r) => r.step.tab === tab && !r.job.duplicate) }];
+  const none = !groups.some((g) => g.rows.length);
   const count = (id: Step["tab"]) => kept.filter((r) => r.step.tab === id).length;
   const used = new Set(rows.map((r) => tradeOf(r.job)).filter(Boolean));
   const current = rows.find((r) => r.job.id === open) ?? null;
@@ -118,7 +142,7 @@ export default function MaintenanceDesk({ initialJob }: { initialJob: string | n
         <h1>Maintenance</h1>
         <span className="sp" />
         {desk.canEdit && (
-          <button className="btn pri" onClick={() => setMaking(true)}>New job</button>
+          <button className="btn pri" onClick={() => setMaking(true)}>New work order</button>
         )}
       </div>
 
@@ -142,8 +166,11 @@ export default function MaintenanceDesk({ initialJob }: { initialJob: string | n
           <div className="deskfind">
             <input type="search" value={q} placeholder="Search address, tenant or problem"
                    aria-label="Search repairs" onChange={(e) => setQ(e.target.value)} />
-            <select value={trade} aria-label="Kind of work" onChange={(e) => setTrade(e.target.value)}>
-              <option value="">All work</option>
+            <select value={order} aria-label="Order" onChange={(e) => reorder(e.target.value as Order)}>
+              {ORDERS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+            </select>
+            <select value={trade} aria-label="Trade" onChange={(e) => setTrade(e.target.value)}>
+              <option value="">All trades</option>
               {desk.trades.filter((t) => used.has(t.id) || t.id === trade).map((t) => (
                 <option key={t.id} value={t.id}>{t.label}</option>
               ))}
@@ -151,7 +178,11 @@ export default function MaintenanceDesk({ initialJob }: { initialJob: string | n
           </div>
 
           <ul className="deskrows">
-            {shown.map(({ job, step }) => (
+            {groups.flatMap((g) => [
+              g.head && (
+                <li key={g.head} className="rowhead">{g.head} <span>{g.rows.length}</span></li>
+              ),
+              ...g.rows.map(({ job, step }) => (
               <li key={job.id}>
                 <button type="button" className={`deskrow${job.id === open ? " on" : ""}`}
                         aria-current={job.id === open ? "true" : undefined}
@@ -175,8 +206,9 @@ export default function MaintenanceDesk({ initialJob }: { initialJob: string | n
                   </span>
                 </button>
               </li>
-            ))}
-            {!shown.length && (
+              )),
+            ])}
+            {none && (
               <li className="none">
                 {needle || trade ? "Nothing matches that." : TABS.find((t) => t.id === tab)!.none}
               </li>
@@ -195,11 +227,11 @@ export default function MaintenanceDesk({ initialJob }: { initialJob: string | n
                       } : null} />
           ) : (
             <div className="deskempty">
-              <h2>{open ? "That repair is not on the list" : "Pick a repair to start"}</h2>
+              <h2>{open ? "That work order is not on the list" : "Select a work order"}</h2>
               <p>
                 {open
-                  ? "It may have been finished some time ago. Search for the address to find others there."
-                  : "Each one shows the next thing to do. Work down Needs you from the top; the most urgent is first."}
+                  ? "It may have been completed some time ago. Search the address to find others there."
+                  : "Each one shows its next step. Emergencies are always listed first."}
               </p>
               {following && !open && (
                 <button className="btn pri" onClick={() => choose(following.job.id)}>

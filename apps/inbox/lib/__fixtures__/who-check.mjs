@@ -124,8 +124,8 @@ t("and both places that rename somebody do it", () => {
 
 /* ----------------------------------------- raising a ticket is not hidden */
 
-t("Create ticket is its own button", () =>
-  /Create ticket/.test(running(sendTo)),
+t("Create work order is its own button", () =>
+  /Create work order/.test(running(sendTo)),
   "THE SECOND TIME THIS FEATURE HAS BEEN UNREACHABLE. First behind a "
   + "three-dot menu on a message bubble; then behind a dropdown labelled "
   + "\"Send to…\", which is not what somebody looking to raise a ticket "

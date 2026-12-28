@@ -4305,11 +4305,15 @@ button.edrow.dbo:hover{background:var(--sunk)}
   font-size:.85rem;font-weight:600;white-space:nowrap}
 .desktabs button.on{background:var(--card);color:var(--ink);font-weight:700;
   box-shadow:0 1px 2px rgba(16,27,45,.1)}
+@media (max-width:359px){.desktabs button{padding:0 .2rem;font-size:.74rem;gap:.2rem}}
 .deskn{font-variant-numeric:tabular-nums;font-size:.76rem;color:inherit;opacity:.8}
-.deskfind{display:flex;gap:.5rem;padding:0 .9rem .7rem}
-.deskfind input{flex:1 1 auto;min-width:0;padding:.5rem .7rem;border:1px solid var(--hair);
+.deskfind{display:flex;flex-wrap:wrap;gap:.5rem;padding:0 .9rem .7rem}
+.deskfind input{flex:1 1 100%;min-width:0;padding:.5rem .7rem;border:1px solid var(--hair);
   border-radius:var(--radius);background:var(--card);color:var(--ink);font:inherit;font-size:.87rem}
-.deskfind select{flex:0 1 8.5rem;min-width:0}
+.deskfind select{flex:1 1 8rem;min-width:0}
+.rowhead{position:sticky;top:0;z-index:1;padding:.5rem .95rem;background:var(--sunk);color:var(--ink-2);
+  border-bottom:1px solid var(--hair-2);font-size:.78rem;font-weight:700}
+.rowhead span{font-weight:500;color:var(--muted)}
 .deskrows{list-style:none;margin:0;padding:0;flex:1 1 0;min-height:0;overflow-y:auto;
   overscroll-behavior:contain;border-top:1px solid var(--hair-2)}
 .deskrow{display:grid;gap:.22rem;width:100%;padding:.8rem .95rem;border:none;

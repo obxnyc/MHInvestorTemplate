@@ -23,12 +23,12 @@ export default function SendTo(
   const [sheet, setSheet] = useState(false);
 
   if (ticketId) {
-    return <Link className="btn pri" href={`/jobs?job=${ticketId}`}>Open ticket</Link>;
+    return <Link className="btn pri" href={`/jobs?job=${ticketId}`}>Open work order</Link>;
   }
   return (
     <>
       <button type="button" className="btn pri" onClick={() => setSheet(true)}>
-        Create ticket
+        Create work order
       </button>
       {sheet && (
         <HandOff messageId={messageId} preview={preview}

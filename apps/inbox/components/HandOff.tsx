@@ -88,10 +88,10 @@ export default function HandOff(
 
   return (
     <div className="modal" role="dialog" aria-modal="true" aria-label={
-      mode === "forward" ? "Forward this message" : "Create a ticket"
+      mode === "forward" ? "Forward this message" : "Create work order"
     } onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
-        <h3>{mode === "forward" ? "Forward this message" : "Create a ticket"}</h3>
+        <h3>{mode === "forward" ? "Forward this message" : "Create work order"}</h3>
         <blockquote className="quoted">{preview}</blockquote>
 
         {error && <p className="err">{error}</p>}
@@ -101,7 +101,7 @@ export default function HandOff(
         {mode === "forward" && <>
         <label className="fieldlab" htmlFor="ho-who">Send it to</label>
         <input id="ho-who" className="pinsearch" value={to ? to.name : q}
-               placeholder="Search staff or trades…"
+               placeholder="Search staff or vendors…"
                onChange={(e) => { setQ(e.target.value); setTo(null); }} />
 
         {!to && (
@@ -109,12 +109,12 @@ export default function HandOff(
             {!people && <p className="pinmuted pad">Loading…</p>}
             {people && (
               <>
-                <Group label="Trades" people={people.vendors.filter(match)}
+                <Group label="Vendors" people={people.vendors.filter(match)}
                        onPick={(p) => setTo({ kind: "contact", id: p.id, name: p.name })} />
                 <Group label="Staff" people={people.staff.filter(match)}
                        onPick={(p) => setTo({ kind: "staff", id: p.id, name: p.name })} />
                 {!people.vendors.filter(match).length && !people.staff.filter(match).length && (
-                  <p className="pinmuted pad">Nobody matches that.</p>
+                  <p className="pinmuted pad">No matches found.</p>
                 )}
               </>
             )}
@@ -124,7 +124,7 @@ export default function HandOff(
 
         <label className="fieldlab" htmlFor="ho-note">Add a note <span className="opt">— optional</span></label>
         <textarea id="ho-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)}
-                  placeholder="Anything they need to know" />
+                  placeholder="Relevant details" />
 
         {mode === "forward" && (
           <label className="check">
@@ -139,7 +139,7 @@ export default function HandOff(
         {mode === "forward" && job && (
           <>
             <label className="fieldlab" htmlFor="ho-due">
-              Promised by <span className="opt">— optional</span>
+              Due date <span className="opt">— optional</span>
             </label>
             <input id="ho-due" type="datetime-local" value={dueAt}
                    onChange={(e) => setDueAt(e.target.value)} />
@@ -149,7 +149,7 @@ export default function HandOff(
         <div className="acts">
           <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
           <button className="btn pri" onClick={submit} disabled={busy}>
-            {busy ? (mode === "forward" ? "Sending…" : "Creating…") : mode === "forward" ? "Forward" : "Create and choose who goes"}
+            {busy ? (mode === "forward" ? "Sending…" : "Creating…") : mode === "forward" ? "Forward" : "Create and assign"}
           </button>
         </div>
       </div>

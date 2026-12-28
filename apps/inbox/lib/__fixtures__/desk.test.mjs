@@ -89,7 +89,7 @@ t("parts wait, then are asked about",
 const out1 = { ...David, status: "in_progress" };
 t("been out and not finished is under way, and says when to ask",
   () => { const x = step({ ...out1, followUpAt: at(20) });
-    return x.tab === "waiting" && /not finished yet\. Follow up Tue, Dec 29/.test(x.say); });
+    return x.tab === "waiting" && /work incomplete\. Follow up Tue, Dec 29/.test(x.say); });
 t("the morning it falls due it is the office's again",
   () => step({ ...out1, followUpAt: at(-1) }).need === "follow"
      && /Follow up with David/.test(step({ ...out1, followUpAt: at(-1) }).say));
@@ -98,11 +98,11 @@ t("a reminder counts before anybody has been, and while waiting on a part",
      && step({ ...David, status: "needs_parts", partsAt: at(-24), followUpAt: at(-1) }).need === "follow");
 t("a finished repair is never followed up", () => step({ ...David, status: "done", completedAt: at(-900), followUpAt: at(-1) }).tab === "done");
 t("a day to go back is waited for, then asked about",
-  () => /going back/.test(step({ ...out1, scheduledFor: at(20) }).say)
+  () => /returning/.test(step({ ...out1, scheduledFor: at(20) }).say)
      && step({ ...out1, scheduledFor: at(20) }).tab === "waiting"
-     && /due back/.test(step({ ...out1, scheduledFor: at(-20) }).say));
+     && /Confirm return visit/.test(step({ ...out1, scheduledFor: at(-20) }).say));
 t("the tenant is told somebody came, and no day is made up",
-  () => { const s = D.tenantDraft(job(out1), "Tammy"); return /has been out/.test(s) && !/day,/.test(s); });
+  () => { const s = D.tenantDraft(job(out1), "Tammy"); return /has visited/.test(s) && !/day,/.test(s); });
 {
   const route = bare(read("app/api/jobs/[id]/step/route.ts"));
   const been = route.slice(route.indexOf('case "been"'), route.indexOf('case "done"'));
@@ -234,12 +234,16 @@ t("every split ticket keeps the home and the conversation", () => {
 });
 t("the thread offers the ticket that is there before a new one", () => {
   const s = bare(read("components/SendTo.tsx"));
-  return s.indexOf("if (ticketId)") > 0 && s.indexOf("if (ticketId)") < s.indexOf("Create ticket")
+  return s.indexOf("if (ticketId)") > 0 && s.indexOf("if (ticketId)") < s.indexOf("Create work order")
     && /ticketId=\{data\.jobs/.test(bare(read("components/ThreadPane.tsx")));
 });
 
 {
   const desk = bare(read("components/MaintenanceDesk.tsx")), panel = bare(read("components/JobPanel.tsx"));
+  t("a combined duplicate does not read as a repair that was called off",
+    () => D.nextStep(job({ status: "cancelled", duplicate: true }), NOW).say === "Duplicate, combined"
+       && D.nextStep(job({ status: "cancelled" }), NOW).say === "Cancelled"
+       && /=== tab && !r\.job\.duplicate/.test(desk));
   t("the list follows the open job to the tab it moved to",
     () => /if \(openTab\) setTab\(openTab\); \}, \[open, openTab\]\)/.test(desk));
   t("a day on a ticket nobody has is not shown as a visit",
