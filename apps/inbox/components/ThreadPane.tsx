@@ -168,6 +168,10 @@ export default function ThreadPane(
   const name = threadLabel(contact?.full_name, contact?.phone,
     plainSubject(convo.subject ?? (data.messages[0]?.body as string | undefined)));
   const prop = propertyOf(convo.units as never, contact?.units as never);
+  /* The ticket can know the home when the conversation does not. Asking
+     "which home?" above a repair that names one is a question already answered. */
+  const homes = [...new Set((data.jobs ?? []).filter((j) => j.here).map((j) => j.where).filter(Boolean))];
+  const jobHome = !prop && homes.length === 1 ? homes[0] : null;
   const party = contact?.party && contact.party !== "other"
     ? contact.party.replace("_", " ") : null;
 
@@ -232,6 +236,7 @@ export default function ThreadPane(
                 {placeName(prop)}
               </span>
             )}
+            {jobHome && <span className="dim">{jobHome}</span>}
             {convo.staff && (
               <span className="dim">
                 {convo.assigned_to === data.me ? "You are" : `${convo.staff.full_name} is`} handling this
@@ -314,7 +319,7 @@ export default function ThreadPane(
 
           A job is still raised from the header, which is where the office
           asked for it. */}
-      {!prop && lastInbound ? (
+      {!prop && !jobHome && lastInbound ? (
         <PlaceNeeded folded conversationId={convo.id}
                      hint={convo.place_hint ?? null}
                      contact={contact ? {

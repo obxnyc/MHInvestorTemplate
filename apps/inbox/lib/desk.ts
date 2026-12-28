@@ -127,16 +127,16 @@ const TRADE: [string, RegExp][] = [
   ["appliance", /\b(stoves?|ovens?|ovenl|fridge|refrigerator|fridgerator|freezer|ice ?maker|washer|washing machine|dryer|dish ?washer|microwave)\b/i],
   ["hvac", /\b(no heat|heat(?:er|ing|ers)?(?! water)|furnace|thermostat|a\/c|ac|hvac|air condition\w*|heat pump|blowing (?:out )?cold|air handler)\b/i],
   ["plumbing", /\b(plumb\w*|toilets?|sinks?|faucets?|showers?|tub|bathtub|pipes?|drains?|water heater|hot water|water|leak\w*|clog\w*|spigot)\b/i],
-  ["electrical", /\b(electric(?!ian)\w*|electrial|outlets?|breakers?|no power|power|lights?|sparking|wir(?:e|ing))\b/i],
+  ["electrical", /\b(electric(?!ian)\w*|electrial|outlets?|breakers?|no power|power|lights?|sparking|wir(?:e|ing)|smoke (?:det|dect|dec|alarm)\w*|ceiling fans?)\b/i],
   ["pest", /\b(mice|mouse|rats?|roach\w*|bugs?|ants?|wasps?|bees|termites?|pests?|snakes?)\b/i],
   ["locksmith", /\b(locks?|keys?|locked out|deadbolt)\b/i],
   ["septic", /\b(septic|sewage|sewer)\b/i],
-  ["roofing", /\b(roof\w*|shingles?)\b/i],
+  ["roofing", /\b(roof\w*|shingles?|ceiling (?:\w+ ){0,3}(?:wet|leak\w*|brown|water))\b/i],
   ["flooring", /\b(floors?|flooring|carpet|subfloor)\b/i],
   ["landscaping", /\b(trees?|limbs?|grass|lawn|yard|driveway|pot ?holes?)\b/i],
   ["skirting", /\b(skirting|underpinning)\b/i],
   ["hauling", /\b(debris|trash|junk|dumpster)\b/i],
-  ["handyman", /\b(\w*doors?|windows?|walls?|dry ?wall|cabinets?|decks?|porch|walkway|steps?|stairs|screens?|gutters?|ceiling|mailbox|smoke (?:det|dect|dec|alarm)\w*|railing|holes?)\b/i],
+  ["handyman", /\b(\w*doors?|windows?|walls?|dry ?wall|cabinets?|decks?|porch|walkway|steps?|stairs|screens?|gutters?|ceiling|mailbox|railing|holes?)\b/i],
 ];
 
 export function tradeFromText(summary: string, detail?: string | null): string | null {

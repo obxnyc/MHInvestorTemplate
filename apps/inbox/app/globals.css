@@ -955,6 +955,8 @@ input.perm-tick{width:1.15rem;height:1.15rem;margin:0;accent-color:var(--accent)
 .openjobs a.yours{border-left-color:var(--warn)}
 .openjobs summary{padding:.45rem 1.1rem;cursor:pointer;font-size:.8rem;color:var(--muted)}
 .openjobs .js{font-weight:600;overflow-wrap:anywhere}
+.openjobs .jt{padding:.1rem .5rem;border-radius:99px;background:var(--hair-2);color:var(--ink-2);
+  font-size:.74rem;font-weight:600;white-space:nowrap}
 .openjobs .jd{margin-left:auto;color:var(--muted);font-size:.8rem}
 
 /* The original, one tap away and never thrown away. Quiet inside the bubble:
@@ -4348,6 +4350,11 @@ button.edrow.dbo:hover{background:var(--sunk)}
 .jptwin{padding:.85rem 1rem;border-radius:12px;background:var(--warn-soft);
   border:1px solid var(--warn)}
 .jptwin p{margin:0;font-size:.9rem;color:var(--ink)}
+.jptwin ol{margin:.5rem 0 0;padding-left:1.3rem;font-size:.92rem;font-weight:600;color:var(--ink)}
+.jptwin li{padding:.15rem 0}
+.jptwin li span{font-weight:400;color:var(--ink-2)}
+.splitpart{margin:.8rem 0 0;padding:.2rem .9rem .9rem;border:1px solid var(--hair);border-radius:10px}
+.splitpart legend{padding:0 .35rem;font-size:.84rem;font-weight:700}
 .stepbox{padding:1rem 1.1rem;border-radius:12px;background:var(--card);
   border:1px solid var(--hair)}
 .stepbox.t-you{border:2px solid var(--accent)}

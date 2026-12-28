@@ -6,10 +6,12 @@ import {
   jobTitle, jobWords, offersFor, tenantDraft, tradeFromText, twinOf, urgencyOf, vendorDraft,
   visitAt, type Need, type Step,
 } from "@/lib/desk";
+import { KEPT_WHOLE, problemsIn } from "@/lib/split";
 import type { DeskRow } from "@/app/api/maintenance/route";
 import type { Desk } from "@/components/MaintenanceDesk";
 import { DayTime, PersonPick, dayOf, toInstant } from "@/components/JobPeople";
 import PlaceNeeded from "@/components/PlaceNeeded";
+import SplitJob from "@/components/SplitJob";
 import Attachment from "@/components/Attachment";
 
 type Said = { id: string; mine: boolean; body: string; at: string; failed: boolean };
@@ -21,7 +23,7 @@ type Detail = {
 };
 
 /** What the box at the top is asking for. */
-type Mode = Exclude<Need, null | "check" | "wrap"> | "done" | "tenant" | "cancel" | "ask" | "rest";
+type Mode = Exclude<Need, null | "check" | "wrap"> | "done" | "tenant" | "cancel" | "ask" | "split" | "rest";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", {
   timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric",
@@ -107,6 +109,12 @@ export default function JobPanel(
   const canTell = job.reach.by !== "none" && Boolean(job.conversationId);
   const tell: Mode = canTell ? "tenant" : "rest";
   const twin = twinOf(job, desk.jobs);
+  /* Asked once the history is in, because "Keep as one" is written there. */
+  const problems = shut || !detail || detail.events.some((e) => e.body === KEPT_WHOLE)
+    ? [] : problemsIn(job.summary, job.detail);
+  const label = (id: string | null) => desk.trades.find((t) => t.id === id)?.label ?? null;
+  const siblings = job.requestId ? desk.jobs.filter((j) => j.id !== job.id
+    && j.requestId === job.requestId && j.status !== "cancelled" && j.id !== twin?.id) : [];
   const level = urgencyOf(job);
   const who = job.who ?? "them";
 
@@ -119,6 +127,7 @@ export default function JobPanel(
     done: "Mark it finished",
     tenant: `Let ${first(job.tenant?.name)} know`,
     cancel: "Not needed any more?",
+    split: "Split into separate jobs",
     rest: step.say,
   };
 
@@ -193,6 +202,37 @@ export default function JobPanel(
         </div>
       )}
 
+      {!twin && problems.length > 1 && mode !== "split" && desk.canEdit && (
+        <div className="jptwin">
+          <p><b>This request looks like {problems.length} different problems.</b></p>
+          <ol>
+            {problems.map((p) => (
+              <li key={p.title}>{p.title}{label(p.tradeId) && <span> · {label(p.tradeId)}</span>}</li>
+            ))}
+          </ol>
+          <div className="stepacts">
+            <button type="button" className="btn pri" disabled={busy}
+                    onClick={() => void act({ action: "split", parts: problems })}>
+              Split into {problems.length} jobs
+            </button>
+            <button type="button" className="btn" onClick={() => setMode("split")}>Change the wording</button>
+            <button type="button" className="btn" disabled={busy}
+                    onClick={() => void act({ action: "whole" })}>Keep as one</button>
+          </div>
+        </div>
+      )}
+
+      {siblings.length > 0 && (
+        <p className="jpsmall">
+          From the same request:{" "}
+          {siblings.map((s) => (
+            <button key={s.id} type="button" className="linkbtn" onClick={() => onOpen(s.id)}>
+              {jobTitle(s.summary, s.detail)}{s.status === "done" ? " (finished)" : ""}
+            </button>
+          ))}
+        </p>
+      )}
+
       <section className={`stepbox t-${mode === "rest" ? step.tab : "you"}`} aria-live="polite">
         {said && <p className="stepsaid">✓ {said}</p>}
         <h3>{heading[mode]}</h3>
@@ -263,6 +303,14 @@ export default function JobPanel(
                         ? void act({ action: "wrap" }, "rest") : (setSaid(null), setMode("rest")))} />
         ) : <p className="stepwhy">{job.reach.why}</p>)}
 
+        {mode === "split" && (
+          <SplitJob start={problems.length > 1 ? problems
+                      : [{ title, words: words ?? "", tradeId: job.tradeId ?? tradeFromText(job.summary, job.detail) },
+                         { title: "", words: "", tradeId: null }]}
+                    trades={desk.trades} busy={busy}
+                    onSplit={(parts) => void act({ action: "split", parts }, start(step))} />
+        )}
+
         {mode === "cancel" && (
           <Sentence busy={busy} label="Why is it not needed?" button="Cancel this repair" min={3}
                     onSave={(note) => void act({ action: "cancel", note }, "rest")} />
@@ -305,6 +353,11 @@ export default function JobPanel(
           {canTell && mode !== "tenant" && (
             <button type="button" className="linkbtn" onClick={() => { setSaid(null); setMode("tenant"); }}>
               Message {first(job.tenant?.name)}
+            </button>
+          )}
+          {!shut && mode !== "split" && problems.length < 2 && (
+            <button type="button" className="linkbtn" onClick={() => setMode("split")}>
+              More than one problem?
             </button>
           )}
           {!shut && mode !== "cancel" && (

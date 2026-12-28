@@ -80,7 +80,7 @@ const rows = [...html.matchAll(
                  when: m[3].replace(/<[^>]+>/g, "").trim() }));
 
 const at = (who) => rows.findIndex((r) => who.test(r.name));
-const [text, repair, staff, old] = [/642-2995/, /Marie Dossantos/, /Alex Prieto/, /Michelle Griffin/].map(at);
+const [text, repair, staff, old] = [/642-2995/, /Marie Dossantos/, /Alex Prieto/, /Nora Penfield/].map(at);
 
 t("all four rows are listed", () => rows.length === 4 && ![text, repair, staff, old].includes(-1));
 t("the text that arrived just now is FIRST, above the staff thread", () => text === 0);
@@ -92,7 +92,7 @@ t("the twenty-day-old conversation is last", () => old === rows.length - 1);
 t("the new text is marked unread", () => /\bunread\b/.test(rows[text].cls));
 t("the unseen staff thread is marked unread", () => /\bunread\b/.test(rows[staff].cls));
 /* The one that proves the mark is not just "is it old". The newest message on
-   Michelle's thread is one WE sent, so there is nothing there to see -- a
+   Nora's thread is one WE sent, so there is nothing there to see -- a
    queue that lights up for our own replies is a queue nobody believes. */
 t("a thread whose newest message is OURS is not marked unread",
   () => !/\bunread\b/.test(rows[old].cls));

@@ -12,11 +12,13 @@ export type DeskRow = DeskJob & {
   tenant: { id: string; name: string | null; phone: string | null; tel: string | null } | null;
   reach: { by: "sms" | "email" | "none"; to?: string; why?: string };
   placeHint: string | null;
+  /** The message it came from. Two repairs split from one request share it. */
+  requestId: string | null;
   costCents: number | null; invoiceRef: string | null;
   evidence: number; proof: number;
 };
 
-const JOB = "id, summary, detail, status, urgency, trade_id, unit_id, assigned_vendor, assigned_tech, scheduled_for, due_at, created_at, completed_at, conversation_id, cost_cents, invoice_ref, reported_photos, completion_photos, units(label, property_id, properties(name, market_id)), vendor:assigned_vendor(full_name, company), tech:assigned_tech(full_name), conversations(status, place_hint, contacts(id, full_name, phone, email))";
+const JOB = "id, summary, detail, status, urgency, trade_id, unit_id, assigned_vendor, assigned_tech, scheduled_for, due_at, created_at, completed_at, conversation_id, source_message, cost_cents, invoice_ref, reported_photos, completion_photos, units(label, property_id, properties(name, market_id)), vendor:assigned_vendor(full_name, company), tech:assigned_tech(full_name), conversations(status, place_hint, contacts(id, full_name, phone, email))";
 
 /**
  * Everything the maintenance screen draws, in one answer.
@@ -100,6 +102,7 @@ export async function GET() {
         phone: tel ? prettyPhone(tel) : null, tel } : null,
       reach: convo ? reachFor(person)
         : { by: "none", why: "This job did not come from a tenant, so there is nobody to message." },
+      requestId: r.source_message,
       placeHint: convo?.place_hint ?? null,
       costCents: r.cost_cents, invoiceRef: r.invoice_ref,
       evidence: (r.reported_photos ?? []).length,

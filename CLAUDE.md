@@ -2495,3 +2495,14 @@ against a real Postgres with those defaults showed.
 **A card above the messages takes the messages' room.** The "which home" card
 squeezed a conversation to twenty pixels and spilled it under the reply box.
 It is one line until pressed.
+
+**One request can hold two repairs.** Michelle Griffin's "Smoke Decter
+,ceiling has wet spots" was one ticket, which can only be given to one person.
+`lib/split.ts` offers the split and a person presses it: each problem becomes
+its own ticket at the same home, with its own trade, urgency and vendor, and
+the tenant's whole words go in every history. The word "and" is not a sign
+("Living room and kitchen floor falling in" is one floor).
+
+**A picture sent to the owner uses invented names.** The stand-in had a real
+tenant's name and no home on the conversation, and the owner read the picture
+as that tenant's record with its address missing. He was right to.

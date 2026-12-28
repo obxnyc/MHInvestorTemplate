@@ -10,6 +10,9 @@ export type Job = {
   yours: boolean;
   /** Raised from this conversation, rather than another at the same home. */
   here: boolean;
+  /** The kind of work, so two repairs side by side read as two. */
+  trade?: string | null;
+  where?: string | null;
   who?: string | null;
   whoId?: string | null;
 };
@@ -26,12 +29,17 @@ export default function OpenJobs({ jobs }: { jobs: Job[] }) {
   const line = (j: Job) => (
     <Link key={j.id} href={`/jobs?job=${j.id}`} className={j.yours ? "yours" : ""}>
       <span className="js">{j.title}</span>
+      {j.trade && <span className="jt">{j.trade}</span>}
       <span className="jd">{j.say}</span>
     </Link>
   );
+  const homes = [...new Set(jobs.map((j) => j.where).filter(Boolean))];
   return (
     <div className="openjobs">
-      <p className="oh">Open {jobs.length === 1 ? "repair" : "repairs"} at this home</p>
+      <p className="oh">
+        {jobs.length} open {jobs.length === 1 ? "repair" : "separate repairs"}
+        {homes.length === 1 ? ` at ${homes[0]}` : ""}
+      </p>
       {jobs.slice(0, 2).map(line)}
       {jobs.length > 2 && (
         <details>

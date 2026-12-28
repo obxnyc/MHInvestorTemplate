@@ -14,7 +14,7 @@ const bare = (s) => s.replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/[^\n]*/g, "");
 
 /* The real files, compiled side by side: desk.ts leans on two others. */
 const out = mkdtempSync(join(tmpdir(), "desk-"));
-for (const f of ["desk", "jobs", "intake-view", "prompts"]) {
+for (const f of ["desk", "jobs", "intake-view", "prompts", "split"]) {
   writeFileSync(join(out, `${f}.mjs`), ts.transpileModule(read(`lib/${f}.ts`), {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   }).outputText.replace(/from "\.\/([\w-]+)"/g, 'from "./$1.mjs"'));
@@ -22,6 +22,7 @@ for (const f of ["desk", "jobs", "intake-view", "prompts"]) {
 const load = (f) => import(pathToFileURL(join(out, `${f}.mjs`)).href);
 const D = await load("desk");
 const { tradeOf } = await load("prompts");
+const { problemsIn } = await load("split");
 
 const checks = [];
 const t = (name, fn) => {
@@ -139,6 +140,34 @@ t("two different faults at one home are not",
 t("nor the same fault next door", () => D.twinOf(first, [{ ...second, unitId: "u2" }]) === null);
 t("nor one already closed", () => D.twinOf(first, [{ ...second, status: "cancelled" }]) === null);
 
+// --- one request, two repairs ---
+const portal = (title, said) => [`110 Main St, 110 Main St — ${title} — assigned to <Unassigned>`,
+  `96 Tenant Web Access \n The following issue was submitted via TWA:\nIssue Title: ${title}\nDescription: ${said}\nAssigned To: <Unassigned>\n\nTenant: Penfield, Nora`];
+const smoke = problemsIn(...portal("Smoke Decter ,ceiling has wet spots",
+  "the smoke decter has stop working they keep going off and the batteries have been changed. also the ceiling above the glass door has what appears to be wet spots "));
+t("a smoke detector and a wet ceiling are two", () => smoke.map((p) => p.title).join("|") === "Smoke Decter|Ceiling has wet spots");
+t("each keeps only its own words", () => /batteries/.test(smoke[0].words) && !/ceiling/.test(smoke[0].words)
+  && /glass door/.test(smoke[1].words) && !/batteries/.test(smoke[1].words));
+t("the wet ceiling is a leak and the detector is not", () => smoke[0].tradeId === "electrical" && smoke[1].tradeId === "roofing");
+t("a list of three is three", () => problemsIn("bathroom sink/stove/living room ceiling fan").map((p) => p.tradeId).join() === "plumbing,appliance,electrical");
+t("'lastly' starts another, when the title says nothing", () => problemsIn(...portal("Multiple",
+  "The stove eyes cut randomly. Also, I would like to confirm the emergency heat has been fixed. Lastly, my mailbox is inaccessible.")).length === 3);
+for (const [title, said] of [
+  ["Living room and kitchen floor falling in", "Floors are loose and in parts disconnected"],
+  ["A lot of Water is running under the house", "It looks like it is coming from either the fridge or dishwasher."],
+  ["Washer/dryer", "Neither one will start."],
+  ["A/C stand falling over", "stand the A/C is on is leaning over"],
+  ["Heat", "It's blowing out cold air. Also it is making it colder in the house."],
+  ["Mice", "I continue to see mice inside the home(Friday and today). I also would like any openings sealed."],
+  ["AC Unit", "The AC unit will not come on. The heat also will not come on."],
+]) t(`"${title}" is one`, () => problemsIn(...portal(title, said)).length === 0);
+t("a ticket that has been split is not offered again",
+  () => smoke.every((p) => problemsIn(p.title, p.words).length === 0));
+t("and its halves are not called the same repair", () => {
+  const [a, c] = smoke.map((p, i) => job({ id: `s${i}`, summary: p.title, detail: p.words }));
+  return D.twinOf(a, [a, c]) === null;
+});
+
 // --- the route that moves a job ---
 const src = bare(read("app/api/jobs/[id]/step/route.ts"));
 const block = (name) => {
@@ -164,6 +193,14 @@ t("the job is claimed before the text goes", () => {
 t("and put back when it does not go", () => /if \(!sent\.ok\)[\s\S]*update\(before\)/.test(block("assign")));
 t("nothing here deletes anything", () => !/\.delete\(/.test(src));
 t("combining refuses two different homes", () => /other\.unit_id !== job\.unit_id/.test(block("combine")));
+t("a split takes the first ticket before making the others, and puts it back if they fail", () => {
+  const b = block("split"), took = b.indexOf('.eq("summary", job.summary)');
+  return took > 0 && took < b.indexOf(".insert(") && /if \(madeError[\s\S]*summary: job\.summary, detail: job\.detail/.test(b);
+});
+t("every split ticket keeps the home and the conversation", () => {
+  const b = block("split");
+  return /unit_id: job\.unit_id/.test(b) && /conversation_id: job\.conversation_id/.test(b);
+});
 t("the thread offers the ticket that is there before a new one", () => {
   const s = bare(read("components/SendTo.tsx"));
   return s.indexOf("if (ticketId)") > 0 && s.indexOf("if (ticketId)") < s.indexOf("Create ticket")

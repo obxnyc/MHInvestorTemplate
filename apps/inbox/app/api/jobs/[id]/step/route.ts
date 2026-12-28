@@ -7,7 +7,9 @@ import { pushToStaff } from "@/lib/push";
 import { jobsLink } from "@/lib/dispatch";
 import { textVendor } from "@/lib/text-vendor";
 import { logJob } from "@/lib/job-log";
-import { jobTitle } from "@/lib/desk";
+import { jobTitle, jobWords } from "@/lib/desk";
+import { urgencyFromText } from "@/lib/jobs";
+import { KEPT_WHOLE } from "@/lib/split";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,7 +48,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const db = supabaseAdmin();
 
   const { data: job, error: readError } = await (await supabaseServer()).from("work_orders")
-    .select("id, summary, detail, status, unit_id, conversation_id, assigned_vendor, assigned_tech, scheduled_for, due_at, trade_id, reported_photos, completion_photos")
+    .select("id, summary, detail, status, unit_id, conversation_id, source_message, created_at, assigned_vendor, assigned_tech, scheduled_for, due_at, trade_id, reported_photos, completion_photos")
     .eq("id", id).maybeSingle();
   if (readError) return no(readError.message, 500);
   if (!job) return no("That job is not there any more.", 404);
@@ -243,6 +245,63 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         `Combined with a second ticket for the same repair${typed ? `, which said: ${typed}` : "."}`, by);
       await logJob(db, otherId, "cancelled", "Same repair as another ticket. Combined with it.", by);
       return ok({ said: "Combined into one ticket." });
+    }
+
+    case "split": {
+      /* ONE REQUEST, SEVERAL REPAIRS. This ticket keeps the first problem and
+         whoever is already on it; each of the others gets a ticket of its own
+         at the same home, on the same conversation, reported the same day. */
+      const parts = (Array.isArray(b.parts) ? b.parts as Record<string, unknown>[] : [])
+        .map((p) => ({
+          // A long dash is how a Rent Manager subject marks off the address.
+          title: String(p?.title ?? "").replace(/\s*—\s*/g, ", ").replace(/\s+/g, " ").trim().slice(0, 120),
+          words: String(p?.words ?? "").trim().slice(0, 2000) || null,
+          tradeId: String(p?.tradeId ?? "") || null,
+        })).filter((p) => p.title);
+      if (parts.length < 2) return no("Name at least two problems to split it.");
+      if (parts.length > 5) return no("Split it into five or fewer.");
+      if (parts.some((p) => p.title.length < 3)) return no("Say what each problem is.");
+      if (new Set(parts.map((p) => p.title.toLowerCase())).size < parts.length) {
+        return no("Two of those say the same thing. Give each its own name.");
+      }
+      const [first, ...rest] = parts;
+      const level = (p: { title: string; words: string | null }) =>
+        urgencyFromText(`${p.title}\n${p.words ?? ""}`);
+
+      /* Only from the words it was read with, so a second press finds nothing
+         left to split rather than making the tickets twice. */
+      const { data: took, error } = await db.from("work_orders")
+        .update({ summary: first!.title, detail: first!.words, trade_id: first!.tradeId ?? job.trade_id })
+        .eq("id", id).eq("summary", job.summary).select("id");
+      if (error) return no(error.message, 500);
+      if (!took?.length) return no("Somebody just changed this job. Take another look.", 409);
+
+      const { data: made, error: madeError } = await db.from("work_orders").insert(rest.map((p) => ({
+        summary: p.title, detail: p.words, trade_id: p.tradeId, urgency: level(p), status: "new",
+        unit_id: job.unit_id, conversation_id: job.conversation_id,
+        source_message: job.source_message, created_at: job.created_at, created_by: me.id,
+        // Nobody can tell which problem a photo shows, so each keeps them all.
+        reported_photos: job.reported_photos ?? [],
+      }))).select("id");
+      if (madeError || made?.length !== rest.length) {
+        const { error: backError } = await db.from("work_orders")
+          .update({ summary: job.summary, detail: job.detail, trade_id: job.trade_id }).eq("id", id);
+        return no(`It was not split: ${madeError?.message ?? "not every ticket was made"}.${
+          backError ? " The first ticket has the new wording." : ""}`, 500);
+      }
+
+      /* The tenant's own words, whole, on every ticket. */
+      const whole = [jobTitle(job.summary, job.detail), jobWords(job.summary, job.detail)]
+        .filter(Boolean).join(". ");
+      const story = `Split into ${parts.length} jobs: ${parts.map((p) => p.title).join("; ")}. The request said: ${whole}`;
+      await Promise.all([id, ...made.map((m) => m.id as string)]
+        .map((jobId) => logJob(db, jobId, "note", story, by)));
+      return ok({ said: `Split into ${parts.length} jobs. Each has its own ticket.`, ids: made.map((m) => m.id) });
+    }
+
+    case "whole": {
+      if (!(await logJob(db, id, "note", KEPT_WHOLE, by))) return no("That was not saved. Try again.", 500);
+      return ok({ said: "Kept as one repair." });
     }
 
     case "reopen": {
