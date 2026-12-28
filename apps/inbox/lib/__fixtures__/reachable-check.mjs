@@ -29,7 +29,7 @@ import { dirname, join } from "node:path";
 const here = dirname(fileURLToPath(import.meta.url));
 const app = join(here, "..", "..", "app", "(app)");
 const header = readFileSync(
-  join(here, "..", "..", "components", "AppHeader.tsx"), "utf8");
+  join(here, "..", "nav.ts"), "utf8");
 
 const checks = [];
 const t = (name, fn, why) => checks.push([name, fn, why]);
@@ -68,7 +68,6 @@ const linked = new Set(
 const REACHED_ANOTHER_WAY = {
   "/c": "one conversation, opened from the Messages list",
   "/trail": "one person's day, opened from the crew card and the timesheet",
-  "/account": "your own account, under the avatar menu",
   "/audit": "the audit log, linked from Settings",
   "/legal": "the legal pages, linked from Settings",
   "/setup": "the setup check, linked from Settings and from the daily report",
@@ -77,7 +76,6 @@ const REACHED_ANOTHER_WAY = {
   "/people": "the staff list, linked from Settings",
   "/calls": "the call log, opened from the Messages header",
   "/team": "staff threads, which appear in the Messages list itself",
-  "/distributions": "owner distributions, under the Investors menu",
 };
 
 /* -------------------------------------------------------------- the rule */
@@ -93,7 +91,7 @@ t("every screen is in the navigation or named as reached another way", () => {
     !linked.has(p) && !(p in REACHED_ANOTHER_WAY));
   if (orphans.length) {
     console.log(`        nothing links to: ${orphans.join(", ")}`);
-    console.log("        Put it in AppHeader, or add it to REACHED_ANOTHER_WAY");
+    console.log("        Put it in lib/nav.ts, or add it to REACHED_ANOTHER_WAY");
     console.log("        with the way somebody actually gets to it.");
   }
   return orphans.length === 0;

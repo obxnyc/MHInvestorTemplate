@@ -3335,6 +3335,16 @@ a.metric:hover{border-color:var(--accent)}
   .omnipanel{left:0;right:0;min-width:0}
 }
 
+/* A small laptop, or half a big screen: the seven places did not fit beside
+   the search box, and Crew was off the end with nothing to say so. They get
+   a row of their own under it; the search stays beside the brand. */
+@media (min-width:901px) and (max-width:1200px){
+  .apphead{flex-wrap:wrap;row-gap:.5rem}
+  .omni{max-width:none}
+  .apphead .acctwrap{order:1}
+  .topnav{order:2;flex-basis:100%;margin-left:0}
+}
+
 /* A NEW MESSAGE HAS TO BE VISIBLE WITHOUT READING THE LIST.
    The only mark an unread row carried was a small "new" pill beside the
    category badge, and only on staff threads -- so a text that had just
