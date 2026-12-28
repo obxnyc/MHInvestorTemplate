@@ -586,18 +586,12 @@ export async function unitFromHint(
 export async function ingestCourtFiling(f: import("./parse-email").CourtFiling) {
   const db = supabaseAdmin();
 
-  if (f.envelopeNumber) {
-    const { data: seen } = await db.from("court_filings")
-      .select("id").eq("envelope_number", f.envelopeNumber).maybeSingle();
-    if (seen) return { ok: true, duplicate: true };
-  }
-
   // Tyler's stamped-copy links expire, so record the deadline to save the file.
   const expires = f.acceptedAt
     ? new Date(new Date(f.acceptedAt).getTime() + 90 * 864e5).toISOString().slice(0, 10)
     : null;
 
-  const { data: row } = await db.from("court_filings").insert({
+  const said = {
     plaintiff: f.plaintiff, defendant: f.defendant,
     case_number: f.caseNumber, case_style: f.caseStyle, court: f.court,
     filing_type: f.filingType, status: f.status,
@@ -606,7 +600,57 @@ export async function ingestCourtFiling(f: import("./parse-email").CourtFiling) 
     lead_file: f.leadFile, document_url: f.documentUrl,
     document_expires_on: expires,
     raw: f.raw,
-  }).select("id").single();
+  };
+
+  /* ONE ENVELOPE IS HEARD FROM MORE THAN ONCE: submitted, then accepted or
+     sent back, and once per document in it. The same news twice is skipped.
+     Later news about the same document updates its row -- dropping it as a
+     duplicate threw away "Accepted", which is the one carrying the case
+     number and the stamped copy. */
+  type Seen = { id: string; lead_file: string | null; status: string | null; filing_type: string | null };
+  const { data: before } = f.envelopeNumber
+    ? await db.from("court_filings").select("id, lead_file, status, filing_type")
+        .eq("envelope_number", f.envelopeNumber)
+    : { data: [] as Seen[] };
+  const seen = ((before ?? []) as Seen[]).find((r) =>
+    (!r.lead_file || !f.leadFile || r.lead_file === f.leadFile)
+    && (!r.filing_type || !f.filingType || r.filing_type === f.filingType));
+  if (seen && (seen.status === f.status || !f.status)) return { ok: true, duplicate: true };
+  /* "Submitted" arriving late does not undo "Accepted". */
+  if (seen && f.status === "Submitted") return { ok: true, duplicate: true };
+
+  const known = Object.fromEntries(Object.entries(said).filter(([, v]) => v !== null));
+  const { data: row, error } = seen
+    ? await db.from("court_filings").update(known).eq("id", seen.id).select("id").single()
+    : await db.from("court_filings").insert(said).select("id").single();
+  if (error) throw new Error(`The court notice could not be saved: ${error.message}`);
+
+  /* The clerk's number goes on the case it belongs to, and nothing else on the
+     case is touched: a court date is read off the summons by a person. */
+  if (f.envelopeNumber && f.caseNumber && f.status === "Accepted") {
+    const { data: took } = await db.from("eviction_cases")
+      .update({ case_number: f.caseNumber, updated_at: new Date().toISOString() })
+      .eq("envelope", f.envelopeNumber).is("case_number", null).select("id");
+    for (const c of took ?? []) {
+      await db.from("eviction_events").insert({
+        case_id: c.id, who_name: "Court notice", body: `Accepted by the clerk. Case number ${f.caseNumber}`,
+      });
+    }
+  }
+
+  /* Sent back: the case returns to be corrected, with the clerk's reason. */
+  if (f.envelopeNumber && /^(rejected|returned)$/i.test(f.status ?? "")) {
+    const why = (f.comments ?? "No reason was given. Read the court's email.").slice(0, 500);
+    const { data: back } = await db.from("eviction_cases")
+      .update({ status: "preparing", filed_on: null, envelope: null, returned_why: why,
+        updated_at: new Date().toISOString() })
+      .eq("envelope", f.envelopeNumber).eq("status", "filed").is("case_number", null).select("id");
+    for (const c of back ?? []) {
+      await db.from("eviction_events").insert({
+        case_id: c.id, who_name: "Court notice", body: `Rejected by the clerk: ${why}`,
+      });
+    }
+  }
 
   const { data: admins } = await db.from("staff")
     .select("id").eq("role", "admin").eq("active", true);

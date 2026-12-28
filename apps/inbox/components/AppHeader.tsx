@@ -72,6 +72,8 @@ export default function AppHeader(
           ...(isDesk(role) ? [{ href: "/pay", label: "Friday pay" }] : []),
           ...(isDesk(role) ? [{ href: "/crew", label: "Crews & texts" }] : []),
         ] },
+        // Who is being evicted is for admins only, like Court filings.
+        ...(role === "admin" ? [{ href: "/evictions", label: "Evictions" }] : []),
         // The record: every message as it was written, and the watch-list.
         // Only for whoever reads everything; the page and its API refuse
         // anybody else whatever this says.

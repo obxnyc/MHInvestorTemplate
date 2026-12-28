@@ -396,6 +396,8 @@ export type CourtFiling = {
   caseStyle: string | null;
   court: string | null;
   filingType: string | null;
+  /** What the clerk wrote, which on a rejection is the reason. */
+  comments: string | null;
   status: string | null;
   envelopeNumber: string | null;
   filedBy: string | null;
@@ -436,12 +438,17 @@ export function parseCourtFiling(mail: RawEmail): CourtFiling {
     kind: "court_filing",
     plaintiff: vs?.[1]?.trim() ?? null,
     defendant: vs?.[2]?.trim() ?? null,
-    caseNumber: tabField(t, "Case Number") ?? field(t, "Case Number")
-      ?? /Case:\s*([A-Z0-9-]+)/i.exec(mail.subject)?.[1] ?? null,
+    /* Before the clerk accepts it there is no case number, and "Filing
+       Submitted for Case: 8834501" names the ENVELOPE there. A case number
+       starts with the year and the court. */
+    caseNumber: [tabField(t, "Case Number"), field(t, "Case Number"),
+      /Case:\s*([A-Z0-9-]+)/i.exec(mail.subject)?.[1],
+    ].find((x) => x && /^\d\dCV/i.test(x.trim()))?.trim() ?? null,
     caseStyle: style,
     court: tabField(t, "Court") ?? field(t, "Court"),
     filingType: tabField(t, "Filing Type") ?? field(t, "Filing Type"),
     status,
+    comments: /^[^\S\n]*(?:\w+ )?(?:Comments|Reason)[^\t\n]*\t[^\S\n]*(\S.*)$/im.exec(t)?.[1]?.trim() ?? null,
     envelopeNumber: tabField(t, "Envelope Number") ?? field(t, "Envelope Number")
       ?? /Envelope Number:\s*(\d+)/i.exec(mail.subject)?.[1] ?? null,
     filedBy: tabField(t, "Filed By") ?? field(t, "Filed By"),

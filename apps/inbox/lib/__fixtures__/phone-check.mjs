@@ -60,6 +60,8 @@ const SIGNED_IN = [
   ["desk", "/crew"], ["desk", "/pay"],
   // The office line: a call on the line now, a missed one, a transcript.
   ["desk", "/calls"],
+  // Evictions: the list, the long details form, and a case in court.
+  ["desk", "/evictions"], ["desk", "/evictions?case=ev1"], ["desk", "/evictions?case=ev4"],
   // Owner distributions: a table and a side panel, read on a phone as often as not.
   ["desk", "/distributions"],
   // Buying: the county owner list and the leads worked off it. Cards with a
