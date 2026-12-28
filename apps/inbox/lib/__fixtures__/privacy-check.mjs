@@ -50,10 +50,13 @@ t("the proxy asks about areas before it lets a request through", () => {
 });
 t("an area API is refused, not served", () => /status: 403/.test(proxy.slice(proxy.indexOf("const area = areaOf(path)"))));
 
+// Who is offered what is run, person by person, in nav.test.mjs.
 const header = src("components/AppHeader.tsx");
-t("the header leaves out what is hidden", () => /hiddenHref\(u\.href, hidden\)/.test(header));
-t("and offers the record only to whoever reads everything", () =>
-  /readsAll \? \[\{ href: "\/record"/.test(header));
+t("the header passes on what is hidden", () => /navFor\(role, hidden\)/.test(header));
+t("and the menu under the initials offers the record only to whoever reads everything", () =>
+  /readsAll \? \[\{ href: "\/record"/.test(src("lib/nav.ts"))
+    && /accountLinks\(readsAll\)/.test(src("components/AccountMenu.tsx"))
+    && /<AccountMenu [^>]*readsAll=\{readsAll\}/.test(header));
 
 const people = src("app/api/people/[id]/route.ts");
 t("only an admin changes what somebody can see", () =>

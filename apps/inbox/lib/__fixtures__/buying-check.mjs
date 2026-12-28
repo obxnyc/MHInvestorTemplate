@@ -334,7 +334,7 @@ t("a touch that saved with a date that did not is said as that", () =>
 // The acquisitions tables sat in the schema for months with no screen. A
 // screen with no link is the same thing one step further on.
 t("Buying is on the header", () =>
-  /\{ href: "\/buying", label: "Buying" \}/.test(src("components/AppHeader.tsx")));
+  /\{ href: "\/buying", label: "Buying", who: "office" \}/.test(src("lib/nav.ts")));
 t("and it is an area a person can be kept out of", () =>
   A.areaOf("/buying") === "acquisitions" && A.areaOf("/api/buying") === "acquisitions"
   && A.areaOf("/buyinglist") === null);

@@ -352,11 +352,11 @@ const header = `<header class="apphead">
         <span class="omnik">Lot</span></button>
     </div>
   </div>
-  <!-- The REAL destinations, taken from AppHeader.tsx rather than retyped.
+  <!-- The REAL destinations, as lib/nav.ts gives them to an admin rather than retyped.
        This list had six of the seven, and one link short the header still
        fitted -- which is why a squeezed search box never reproduced here.
        A fixture without the real shape hides the bug that matters. -->
-  <nav class="topnav" aria-label="Main"><a href="#" class="on">Home</a><a href="#">Messages</a><a href="#">Properties</a><a href="#">Leasing</a><a href="#">On the clock</a><a href="#">Timesheets</a><a href="#">Settings</a></nav>
+  <nav class="topnav" aria-label="Main"><a href="#" class="on">Home</a><a href="#">Messages</a><a href="#">Maintenance</a><span class="navgroup"><a href="#">Tenants</a><button type="button" class="navcaret" aria-label="More under Tenants"><svg width="10" height="10"></svg></button></span><span class="navgroup"><a href="#">Properties</a><button type="button" class="navcaret" aria-label="More under Properties"><svg width="10" height="10"></svg></button></span><span class="navgroup"><a href="#">Investors</a><button type="button" class="navcaret" aria-label="More under Investors"><svg width="10" height="10"></svg></button></span><span class="navgroup"><a href="#">Crew</a><button type="button" class="navcaret" aria-label="More under Crew"><svg width="10" height="10"></svg></button></span></nav>
   <span class="av">AP</span>
 </header>`;
 

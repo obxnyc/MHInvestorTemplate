@@ -2537,3 +2537,19 @@ as a number, however it was written (`#48`, `Rd48`, `048`), and never guesses
 at one: lot 49 is another family. Misspellings, the searcher's or the
 tenant's, come last under **Close spellings**. Open work orders come before
 completed ones in every order, and an open emergency before everything.
+
+### Seven places across the top, whatever is built next
+
+"i dont want the top bar getting too crowded" (28 December 2026). Cade chose
+**Group by area**: Home, Messages, Maintenance, Tenants, Properties,
+Investors, Crew. Settings and Record are under the initials at the top right.
+**A new screen goes in the menu of the area it belongs to**, in `lib/nav.ts`,
+never beside the seven; `nav.test.mjs` fails on an eighth. `who` on each page
+must say what the page's own redirect says, and the test reads the pages and
+compares, because the bar used to offer field staff screens that sent them
+back to the inbox.
+
+A menu with one page left for somebody is shown as that page by its own name,
+so **Tenants reads "Leasing" until Collections or Evictions is on main**. On a
+phone a tap on a heading opens its menu; with a mouse, hovering opens it and a
+click goes to the first page.

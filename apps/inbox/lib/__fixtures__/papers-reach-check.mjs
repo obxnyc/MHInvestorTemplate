@@ -179,7 +179,7 @@ t("and the second names its own",
 // ---- rules about the screen ------------------------------------------
 
 const screen = read("components/OwnerScreen.tsx");
-const header = read("components/AppHeader.tsx");
+const nav = read("lib/nav.ts");
 const index = read("app/(app)/owners/page.tsx");
 
 /** The source with comments taken out. A rule that matches its own
@@ -324,7 +324,7 @@ t("a cleared price is not read as zero",
   () => /price:\s*string/.test(live));
 
 // Reachable: a page nobody can navigate to is a page that does not exist.
-t("the nav offers the investors", () => /\["\/owners",/.test(bare(header)));
+t("the nav offers the investors", () => /href: "\/owners",/.test(bare(nav)));
 t("and there is a page at that address", () => /OwnersBoard/.test(index));
 // Anchored on the redirect's own condition, not on the word appearing
 // somewhere in the file: gutting the test to `false` leaves the import

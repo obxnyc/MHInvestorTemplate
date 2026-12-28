@@ -4,10 +4,9 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import AccountMenu from "./AccountMenu";
-import { isClockOnly, isDesk, type Role } from "@/lib/roles";
+import { isClockOnly, type Role } from "@/lib/roles";
 import OmniSearch from "@/components/OmniSearch";
-import { hiddenHref } from "@/lib/areas";
-
+import { navFor, onPage, type Item } from "@/lib/nav";
 
 /**
  * The bar across the top of everything.
@@ -31,60 +30,8 @@ export default function AppHeader(
 ) {
   const path = usePathname();
   const nav_ = useRef<HTMLElement>(null);
-  // Crew get one destination, because they have one job here. The shared
-  // inbox carries tenants' messages and somebody who is here to say they have
-  // started work has no business reading them -- a nav that offers it is an
-  // invitation, whatever the row policies say underneath.
-  /* Seven places across the top, not eleven. Things that belong to one job
-     sit under it: Distributions under Investors, and the crew's three screens
-     -- the clock, the timesheets and Friday pay -- under Crew. The heading
-     itself still goes somewhere, to the first page under it. */
-  const all: Item[] = isClockOnly(role)
-    ? [{ href: "/clock", label: "On the clock" }, { href: "/projects", label: "Projects" }]
-    : [
-        { href: "/home", label: "Home" },
-        { href: "/", label: "Messages" },
-        /* JOBS WAS NOT HERE AT ALL.
-           The board every work order lands on, that "Create ticket" files
-           into and that dispatches a trade their link, was reachable only
-           by typing the URL. "Where is this Jobs window that you've been
-           referencing" -- nowhere, and I had sent him to it three times
-           without once checking it was on the page.
-
-           Next to Messages, because that is where tickets come from. */
-        { href: "/jobs", label: "Maintenance" },
-        { href: "/projects", label: "Projects" },
-        { href: "/properties", label: "Properties" },
-        { href: "/leasing", label: "Leasing" },
-        // What we are trying to buy. Beside Properties because it is the same
-        // subject one step earlier, and ON the header rather than behind a
-        // typed URL -- the acquisitions tables sat in the schema for months
-        // with no screen, which is the same half-shipped as Jobs was.
-        { href: "/buying", label: "Buying" },
-        { href: "/owners", label: "Investors", under: [
-          { href: "/owners", label: "Investors" },
-          // Everybody's money: only the two roles the page itself lets in.
-          ...(isDesk(role) ? [{ href: "/distributions", label: "Owner distributions" }] : []),
-        ] },
-        { href: "/clock", label: "Crew", under: [
-          { href: "/clock", label: "On the clock" },
-          { href: "/timesheets", label: "Timesheets" },
-          ...(isDesk(role) ? [{ href: "/pay", label: "Friday pay" }] : []),
-          ...(isDesk(role) ? [{ href: "/crew", label: "Crews & texts" }] : []),
-        ] },
-        // The record: every message as it was written, and the watch-list.
-        // Only for whoever reads everything; the page and its API refuse
-        // anybody else whatever this says.
-        ...(readsAll ? [{ href: "/record", label: "Record" }] : []),
-        { href: "/settings", label: "Settings" },
-      ];
-  // What this person is not shown is not offered either. A heading whose
-  // whole menu is hidden goes with it.
-  const nav: Item[] = all
-    .map((i) => ({ ...i, under: i.under?.filter((u) => !hiddenHref(u.href, hidden)) }))
-    .filter((i) => !hiddenHref(i.href, hidden) || (i.under?.length ?? 0) > 0)
-    .map((i) => (hiddenHref(i.href, hidden) && i.under?.length ? { ...i, href: i.under[0].href } : i))
-    .map((i) => (i.under && !i.under.length ? { href: i.href, label: i.label } : i));
+  // Which pages, in which menu, for which person: lib/nav.ts.
+  const nav = navFor(role, hidden);
 
   // If the nav is scrolled sideways, the page you are on can be off the end
   // of it -- and a nav that does not show where you are is worse than one you
@@ -94,9 +41,7 @@ export default function AppHeader(
     here?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [path]);
 
-  const on = (href: string) =>
-    href === "/" ? path === "/" || path.startsWith("/c/") || path.startsWith("/team")
-                 : path.startsWith(href);
+  const on = (href: string) => onPage(path, href);
   const onItem = (i: Item) => (i.under?.length ? i.under.some((u) => on(u.href)) : on(i.href));
 
   return (
@@ -135,15 +80,15 @@ export default function AppHeader(
             </Link>
           ))}
       </nav>
-      <AccountMenu name={name} role={role} />
+      <AccountMenu name={name} role={role} readsAll={readsAll} />
     </header>
   );
 }
 
-type Item = { href: string; label: string; under?: { href: string; label: string }[] };
-
-/* A heading with its pages under it. Hover opens it with a mouse; on a phone,
-   where there is no hover, the arrow beside the heading opens it.
+/* A heading with its pages under it. Hover opens it with a mouse, and a click
+   goes to the first page. A finger has no hover, so there a tap on the
+   heading opens the list: going straight to the first page would leave the
+   others behind a ten-pixel arrow, which is nowhere.
 
    The list is position:fixed and placed from the heading's own box, because
    the nav scrolls sideways on a phone (overflow-x:auto) and anything
@@ -154,6 +99,7 @@ function NavGroup({ item, here, on }: { item: Item; here: boolean; on: (href: st
   const [open, setOpen] = useState<{ left: number; top: number } | null>(null);
   const box = useRef<HTMLSpanElement>(null);
   const shut = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const finger = useRef(false);
   const path = usePathname();
   useEffect(() => { setOpen(null); }, [path]);
   useEffect(() => {
@@ -183,8 +129,15 @@ function NavGroup({ item, here, on }: { item: Item; here: boolean; on: (href: st
   const mouse = (e: React.PointerEvent) => e.pointerType === "mouse";
   return (
     <span className={`navgroup${here ? " on" : ""}${open ? " open" : ""}`} ref={box}
+          onPointerDown={(e) => { finger.current = !mouse(e); }}
           onPointerEnter={(e) => mouse(e) && show()} onPointerLeave={(e) => mouse(e) && hide()}>
-      <Link href={item.href} className={here ? "on" : ""} aria-current={here ? "page" : undefined}>{item.label}</Link>
+      <Link href={item.href} className={here ? "on" : ""} aria-current={here ? "page" : undefined}
+            onClick={(e) => {
+              // A keyboard's Enter is a click with no pointer (detail 0): it goes.
+              if (!finger.current || e.detail === 0) return;
+              e.preventDefault();
+              if (open) setOpen(null); else show();
+            }}>{item.label}</Link>
       <button type="button" className="navcaret" aria-label={`More under ${item.label}`} aria-expanded={!!open}
               onClick={() => (open ? setOpen(null) : show())}>
         <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">

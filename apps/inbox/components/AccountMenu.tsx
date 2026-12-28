@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-client";
 import { initials } from "@/lib/format";
+import { accountLinks } from "@/lib/nav";
 
 const ROLE: Record<string, string> = {
   admin: "Admin", office: "Office", tech: "Field staff", shower: "Showings",
@@ -21,7 +22,9 @@ const ROLE: Record<string, string> = {
  * client-side route, because the router would keep the pages already rendered
  * for the person who just left in memory, and a back button would show them.
  */
-export default function AccountMenu({ name, role }: { name: string; role: string }) {
+export default function AccountMenu({ name, role, readsAll = false }: {
+  name: string; role: string; readsAll?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -60,14 +63,12 @@ export default function AccountMenu({ name, role }: { name: string; role: string
       {open && (
         <div className="ovmenu" role="menu">
           <span className="ovlabel">{name}{ROLE[role] ? ` · ${ROLE[role]}` : ""}</span>
-          <Link className="ovitem" role="menuitem" href="/account"
-                onClick={() => setOpen(false)}>
-            Your sign-in
-          </Link>
-          <Link className="ovitem" role="menuitem" href="/settings"
-                onClick={() => setOpen(false)}>
-            Settings
-          </Link>
+          {accountLinks(readsAll).map((l) => (
+            <Link key={l.href} className="ovitem" role="menuitem" href={l.href}
+                  onClick={() => setOpen(false)}>
+              {l.label}
+            </Link>
+          ))}
           <div className="ovsep" />
           <button className="ovitem danger" role="menuitem" disabled={busy}
                   onClick={signOut}>
