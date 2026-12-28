@@ -52,7 +52,7 @@ export default function AppHeader(
            without once checking it was on the page.
 
            Next to Messages, because that is where tickets come from. */
-        { href: "/jobs", label: "Jobs" },
+        { href: "/jobs", label: "Maintenance" },
         { href: "/projects", label: "Projects" },
         { href: "/properties", label: "Properties" },
         { href: "/leasing", label: "Leasing" },

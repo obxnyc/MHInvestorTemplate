@@ -8,6 +8,7 @@ import ts from "typescript";
 const here = dirname(fileURLToPath(import.meta.url));
 const src = readFileSync(join(here, "..", "dispatch.ts"), "utf8")
   .replace(/^import type .*$/gm, "")
+  .replace(/^import \{[^}]*\} from "\.\/.*$/gm, "")
   // openWorkOrder and jobsLink need a database; the date logic does not, and it
   // is the part with an opinion worth testing.
   .replace(/^import \{ randomBytes \}.*$/gm, "");

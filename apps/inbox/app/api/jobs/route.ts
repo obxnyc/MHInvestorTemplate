@@ -127,7 +127,7 @@ export async function POST(req: Request) {
     await pushToStaff([String(toId)], {
       title: `${me.full_name} opened a job for you`,
       body: what.slice(0, 140),
-      url: "/jobs",
+      url: `/jobs?job=${data.id}`,
       tag: `job-${data.id}`,
     });
   }

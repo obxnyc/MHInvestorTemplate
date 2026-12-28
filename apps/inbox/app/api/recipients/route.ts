@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseServer, requireStaff } from "@/lib/supabase-server";
-import { prettyPhone } from "@/lib/format";
+import { prettyPhone, realPhone } from "@/lib/format";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,7 +30,7 @@ export async function GET() {
     vendors: (vendors ?? []).map((v) => ({
       id: v.id,
       name: v.full_name || prettyPhone(v.phone),
-      sub: v.full_name ? prettyPhone(v.phone) : "vendor",
+      sub: !realPhone(v.phone) ? "no number yet" : v.full_name ? prettyPhone(v.phone) : "vendor",
     })),
   });
 }

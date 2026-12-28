@@ -132,7 +132,14 @@ const TRADE: Record<string, PromptSet> = {
  */
 export function tradeOf(text: string): string | null {
   const t = text.toLowerCase();
-  const has = (...w: string[]) => w.some((x) => t.includes(x));
+  /* WHOLE WORDS. As plain substrings "ant" is in "Tenant" and "rat" is in
+     "operating", so every request that arrived through the tenant portal was
+     offered the pest questions, a house with no heat among them. A longer word
+     may carry an ending -- leaking, clogged -- and a short one only an s. */
+  const has = (...w: string[]) => w.some((x) => {
+    const word = x.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`\\b${word}${word.length > 3 ? "" : "s?\\b"}`).test(t);
+  });
 
   if (has("crawl", "under the home", "under my home", "skirting", "vapor barrier",
           "vapour barrier", "underpinning")) return "crawl";

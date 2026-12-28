@@ -86,3 +86,9 @@ export function propertyOf(convUnit: UnitRow, contactUnit: UnitRow) {
     exact: Boolean(convUnit?.properties),
   };
 }
+
+/** The place, said once. A single house is a property and a unit with the
+ *  same name, and "116 Tiff Ln · 116 Tiff Ln" is one address read twice. */
+export function placeName(p: { name: string; unit: string | null }): string {
+  return p.unit && p.unit.trim() !== p.name.trim() ? `${p.name} · ${p.unit}` : p.name;
+}

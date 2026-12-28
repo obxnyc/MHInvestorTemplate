@@ -1,30 +1,24 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 
-/** The two dropdowns are plain links under the hood, so filtering survives a
- *  refresh and can be shared as a URL.
+/** What to show, as two menus. They are plain links under the hood, so
+ *  filtering survives a refresh and can be shared as a URL.
  *
- *  Maintenance and Leasing used to live in this select and are now tabs. They
- *  are the two piles anyone looks at twenty times a day, and a filter you have
- *  to open a menu to reach is a filter nobody uses. What is left here is the
- *  exception handling — threads nobody claimed, threads waiting on a closure
- *  answer, threads the classifier was not sure about. */
+ *  The first is what a conversation is ABOUT, with how many are open. The
+ *  second is everything asked for once a week: mine, nobody's, waiting to be
+ *  closed. One menu for two settings in the address, because they were never
+ *  used together and two menus asked people to work out how they combined. */
 export default function QueueSelects(
-  { who, show, unclaimed, closing }:
-  { who: string; show: string; unclaimed: number; closing: number },
+  { cat, cats, who, show, unclaimed, closing }:
+  { cat: string; cats: [string, string, number][];
+    who: string; show: string; unclaimed: number; closing: number },
 ) {
   const router = useRouter();
   const params = useSearchParams();
 
-  // Per key, not per value -- the same trap the tab links fell into. These two
-  // selects happen to have no values in common, so it has not bitten here yet;
-  // it would the moment either gained an option named like the other's default.
-  const DEFAULT: Record<string, string> = { who: "everyone", show: "open" };
-
-  const go = (key: string, value: string) => {
+  const go = (set: Record<string, string | null>) => {
     const next = new URLSearchParams(params.toString());
-    if (value && DEFAULT[key] !== value) next.set(key, value);
-    else next.delete(key);
+    for (const [k, v] of Object.entries(set)) if (v) next.set(k, v); else next.delete(k);
     const s = next.toString();
     // Stay on the current page. Sending this to "/" closed whatever thread was
     // open, which is the one thing the two-pane layout exists to avoid.
@@ -32,17 +26,33 @@ export default function QueueSelects(
     router.replace(s ? `${here}?${s}` : here);
   };
 
+  const MORE: Record<string, Record<string, string | null>> = {
+    "": { who: null, show: null },
+    mine: { who: "mine", show: null },
+    unclaimed: { who: "unclaimed", show: null },
+    closing: { who: null, show: "closing" },
+    review: { who: null, show: "review" },
+    all: { who: null, show: "all" },
+  };
+  const now = who !== "everyone" ? who
+    : ["closing", "review", "all"].includes(show) ? show : "";
+
   return (
     <div className="tabsrow selrow">
-      <select value={who} onChange={(e) => go("who", e.target.value)} aria-label="Assignee">
-        <option value="everyone">Everyone</option>
-        <option value="unclaimed">Unclaimed{unclaimed ? ` (${unclaimed})` : ""}</option>
-        <option value="mine">Mine</option>
+      <select value={cat} aria-label="What it is about"
+              onChange={(e) => go({ cat: e.target.value === "all" ? null : e.target.value })}>
+        {cats.map(([k, label, n]) => (
+          <option key={k} value={k}>{k === "all" ? "All topics" : label} ({n})</option>
+        ))}
       </select>
-      <select value={show} onChange={(e) => go("show", e.target.value)} aria-label="Queue">
-        <option value="open">Everything open</option>
-        <option value="closing">Needs closing{closing ? ` (${closing})` : ""}</option>
-        <option value="review">Needs review</option>
+      <select value={now} aria-label="Which conversations"
+              onChange={(e) => go(MORE[e.target.value] ?? MORE[""]!)}>
+        <option value="">Everyone&rsquo;s</option>
+        <option value="mine">Mine</option>
+        <option value="unclaimed">Nobody&rsquo;s yet{unclaimed ? ` (${unclaimed})` : ""}</option>
+        <option value="closing">Ready to close{closing ? ` (${closing})` : ""}</option>
+        <option value="review">Topic not certain</option>
+        <option value="all">Open and closed</option>
       </select>
     </div>
   );

@@ -1,5 +1,7 @@
 import { randomBytes } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { jobTitle, jobWords } from "./desk";
+import { urgencyFromText } from "./jobs";
 
 /** A contractor will not create an account to send you a photo. Ask a plumber
  *  to set a password and the photo never arrives -- and then the evidence rule
@@ -81,11 +83,18 @@ export async function openWorkOrder(
     dueAt?: string | null;
   },
 ): Promise<{ id: string } | { error: string }> {
+  const body = String(o.message.body);
+  /* A portal request is an email. Its title and the tenant's own words are
+     what the person going needs, and the first 120 characters of it were
+     "96 Tenant Web Access The following issue was submitted via TWA". */
+  const words = jobWords(body, body);
   const { data, error } = await db.from("work_orders").insert({
     conversation_id: o.conversationId,
     unit_id: o.unitId,
-    summary: String(o.message.body).slice(0, 120),
-    detail: o.note?.trim() || null,
+    summary: jobTitle(body, body).slice(0, 120),
+    detail: [words, o.note?.trim()].filter(Boolean).join("\n\n") || null,
+    urgency: urgencyFromText(body),
+    status: o.toKind ? "assigned" : "new",
     source_message: o.message.id,
     // The photographs the tenant already sent are the "before" half of the
     // evidence pair. Copying them onto the job here means nobody has to

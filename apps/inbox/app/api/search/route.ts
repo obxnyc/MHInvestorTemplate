@@ -1,3 +1,4 @@
+import { jobTitle } from "@/lib/desk";
 import { NextResponse } from "next/server";
 import { requireStaff, supabaseServer } from "@/lib/supabase-server";
 import { rank, didYouMean, type Candidate } from "@/lib/fuzzy";
@@ -145,9 +146,9 @@ export async function GET(req: Request) {
       { label: string; properties: { name: string } | null } | null;
     cands.push({
       item: {
-        kind: "job", id: String(j.id), title: String(j.summary),
-        sub: [unit?.properties?.name, unit?.label].filter(Boolean).join(" ") || "No address",
-        href: `/jobs`,
+        kind: "job", id: String(j.id), title: jobTitle(String(j.summary)),
+        sub: [...new Set([unit?.properties?.name, unit?.label].filter(Boolean))].join(" ") || "No address",
+        href: `/jobs?job=${j.id}`,
       },
       text: String(j.summary),
       also: [unit?.label, unit?.properties?.name].filter(Boolean) as string[],

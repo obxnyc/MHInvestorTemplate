@@ -1,8 +1,76 @@
 import { NextResponse } from "next/server";
-import { requireStaff } from "@/lib/supabase-server";
+import { requireStaff, supabaseServer } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { signMedia } from "@/lib/media";
+import { canSeeOffice, isDesk } from "@/lib/roles";
 
 export const runtime = "nodejs";
+
+/** One job, opened: its photographs, what has happened on it, the last of the
+ *  tenant's thread, and what the person going has said back.
+ *
+ *  Asked for when a job is opened rather than with the list, because signing
+ *  every picture on every job is a round trip each for things nobody opened. */
+export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const staff = await requireStaff();
+  if (!staff) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+  if (!canSeeOffice(staff.role)) {
+    return NextResponse.json({ error: "not allowed" }, { status: 403 });
+  }
+
+  const { id } = await ctx.params;
+  const db = await supabaseServer();
+  const { data: job, error } = await db.from("work_orders")
+    .select("id, conversation_id, assigned_vendor, reported_photos, completion_photos, completion_waiver")
+    .eq("id", id).maybeSingle();
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (!job) return NextResponse.json({ error: "not found" }, { status: 404 });
+
+  const said = async (thread: string | null, n: number) => {
+    if (!thread) return [];
+    const { data } = await db.from("messages")
+      .select("id, direction, body, body_en, channel, status, created_at")
+      .eq("conversation_id", thread).in("channel", ["sms", "email"])
+      .order("created_at", { ascending: false }).limit(n);
+    return (data ?? []).reverse().map((m) => ({
+      id: m.id, mine: m.direction === "outbound", body: m.body_en || m.body,
+      at: m.created_at, failed: m.status === "failed" || m.status === "undelivered",
+    }));
+  };
+  const theirs = job.assigned_vendor
+    ? (await db.from("conversations").select("id").eq("contact_id", job.assigned_vendor)
+        .order("last_message_at", { ascending: false }).limit(1).maybeSingle()).data?.id ?? null
+    : null;
+
+  const [events, tenant, vendor, issue] = await Promise.all([
+    db.from("work_order_events").select("id, at, kind, body, who_name")
+      .eq("work_order_id", id).order("at", { ascending: false }).limit(100),
+    said(job.conversation_id, 6),
+    said(theirs, 4),
+    job.conversation_id
+      ? db.from("messages").select("external_id").eq("conversation_id", job.conversation_id)
+          .like("external_id", "rm:issue:%").limit(2)
+      : Promise.resolve({ data: [] as { external_id: string | null }[] }),
+  ]);
+  if (events.error) {
+    return NextResponse.json({ error: events.error.message }, { status: 500 });
+  }
+
+  const before = (job.reported_photos ?? []) as string[];
+  const after = (job.completion_photos ?? []) as string[];
+  const signed = await signMedia(db, [...before, ...after]);
+  const files = (paths: string[]) => paths.map((path) => ({ path, src: signed.get(path) ?? null }));
+
+  return NextResponse.json({
+    events: (events.data ?? []).map((e) => ({
+      id: e.id, at: e.at, kind: e.kind, body: e.body, who: e.who_name })),
+    tenantSaid: tenant, vendorSaid: vendor, vendorThread: theirs,
+    before: files(before), after: files(after), waiver: job.completion_waiver,
+    // Two issues on one thread cannot say which this job is.
+    rmIssue: issue.data?.length === 1
+      ? String(issue.data[0]!.external_id).replace("rm:issue:", "") : null,
+  });
+}
 
 /** Record what a job cost, or which trade it was.
  *
@@ -12,6 +80,7 @@ export const runtime = "nodejs";
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const staff = await requireStaff();
   if (!staff) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+  if (!isDesk(staff.role)) return NextResponse.json({ error: "not allowed" }, { status: 403 });
 
   const { id } = await ctx.params;
   const { costCents, invoiceRef, tradeId } = await req.json();

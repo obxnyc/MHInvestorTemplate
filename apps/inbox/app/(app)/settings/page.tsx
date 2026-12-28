@@ -23,7 +23,7 @@ export default async function Settings() {
     ]],
     ["The business", [
       ["/people", "People", "Staff, field staff, the trade directory and who's asked for access", office],
-      ["/jobs", "Jobs & costs", "What's outstanding, what it cost, what that work usually runs", office],
+      ["/jobs", "Maintenance", "Every repair, who is going, and what it cost", office],
       ["/calls", "Calls", "Every call, with recordings and voicemail transcripts", true],
     ]],
     ["Records", [

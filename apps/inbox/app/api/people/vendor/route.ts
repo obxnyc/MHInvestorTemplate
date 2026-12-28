@@ -18,19 +18,54 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "not allowed" }, { status: 403 });
   }
 
-  const { fullName, company, phone, email, notes, preferred, trades, markets } =
+  const { id, fullName, company, phone, email, notes, preferred, trades, markets } =
     await req.json();
   const name = String(fullName ?? "").trim();
-  const e164 = toE164(String(phone ?? ""));
+  const typed = String(phone ?? "").trim();
+  const e164 = typed ? toE164(typed) : "";
   if (!name) return NextResponse.json({ error: "A name is required." }, { status: 400 });
-  if (!isValidPhone(e164)) {
+  if (typed && !isValidPhone(e164)) {
     return NextResponse.json({ error: "That doesn't look like a phone number." }, { status: 400 });
   }
 
   const db = supabaseAdmin();
+
+  /* NO NUMBER YET IS ALLOWED. Refusing to save somebody without one is how
+     the man who does all the heating work was never on file: the name was
+     known, the number was in a phone in another room, and the ticket was
+     closed with his name typed into the description. He can be put on a job
+     and cannot be texted until a number is added.
+
+     `contacts.phone` is not null and unique, so it holds a key that is
+     plainly not a number, the way intake already does. */
+  let known: string | null = null;
+  if (id) {
+    const { data } = await db.from("contacts").select("id, phone")
+      .eq("id", String(id)).eq("party", "vendor").maybeSingle();
+    if (!data) return NextResponse.json({ error: "They are not on file any more." }, { status: 404 });
+    known = data.phone;
+    if (e164 && e164 !== known) {
+      const { data: taken } = await db.from("contacts").select("full_name")
+        .eq("phone", e164).neq("id", String(id)).maybeSingle();
+      if (taken) {
+        return NextResponse.json({
+          error: `${taken.full_name || "Somebody else"} already has that number.` }, { status: 409 });
+      }
+      const { error } = await db.from("contacts").update({ phone: e164 }).eq("id", String(id));
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      known = e164;
+    }
+  } else if (!e164) {
+    const { data: same } = await db.from("contacts").select("id")
+      .eq("party", "vendor").ilike("full_name", name.replace(/[%_\\]/g, "\\$&")).limit(1);
+    if (same?.length) {
+      return NextResponse.json({ error: `${name} is already on file.` }, { status: 409 });
+    }
+  }
+
   const { data: contact, error } = await db.from("contacts")
     .upsert({
-      phone: e164,
+      phone: known ?? (e164 || `none:${crypto.randomUUID()}`),
       full_name: name,
       party: "vendor",
       company: String(company ?? "").trim() || null,

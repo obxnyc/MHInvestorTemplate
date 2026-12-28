@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { supabaseServer, requireStaff } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { twilioClient, publicBase } from "@/lib/twilio";
+import { publicBase } from "@/lib/twilio";
+import { textVendor } from "@/lib/text-vendor";
+import { logJob } from "@/lib/job-log";
+import { jobTitle, jobWords } from "@/lib/desk";
 import { pushToStaff } from "@/lib/push";
 import { jobsLink, openWorkOrder, dueLabel } from "@/lib/dispatch";
 
@@ -81,20 +84,20 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       const text = [
         `Larabee Homes — job for you:`,
         ``,
-        String(msg.body).trim(),
+        jobTitle(msg.body, msg.body),
+        jobWords(msg.body, msg.body) ?? "",
         dueAt ? `\n${dueLabel(dueAt)}` : "",
         note?.trim() ? `\n${note.trim()}` : "",
         link ? `\nYour open jobs: ${link}` : "",
-      ].join("\n").trim();
+      ].filter((x, i, all) => i < 2 || x !== all[i - 1]).join("\n").trim();
 
-      try {
-        await twilioClient().messages.create({
-          to: person.phone, body: text,
-          messagingServiceSid: process.env.TWILIO_MESSAGING_SERVICE_SID,
-          statusCallback: `${publicBase(req)}/api/twilio/status`,
-        });
-      } catch (e) {
-        console.error("job notification failed", e);
+      const sent = await textVendor(db, {
+        contactId: person.id, phone: person.phone, text,
+        staffId: staff.id, base: publicBase(req),
+      });
+      if (!sent.ok) {
+        await logJob(db, made.id, "assigned", `Given to ${assignee}, who was not told: ${sent.error}`,
+          { staffId: staff.id, name: staff.full_name });
         return NextResponse.json({
           ok: true, workOrderId: made.id, assignee,
           error: `The job was created, but ${assignee} could not be texted.`,
@@ -102,6 +105,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       }
     }
   }
+
+  await logJob(db, made.id, toKind === "contact" ? "vendor_texted" : toKind ? "assigned" : "note",
+    toKind === "contact" ? `Texted ${assignee}` : toKind ? `Given to ${assignee}` : "Ticket opened",
+    { staffId: staff.id, name: staff.full_name });
 
   await db.from("notes").insert({
     conversation_id: convo.id,

@@ -235,6 +235,11 @@ button{font:inherit;color:inherit;cursor:pointer}
      takes you to another screen" and survived four fixes aimed at breakpoints,
      because the stylesheet was right and the class name was not. */
   .split-open .listcol{display:none}
+  /* The list is out of the way, so its heading and its New message are too. */
+  .board:has(.split-open) .pagebar{display:none}
+  /* Choosing the home takes the screen while it is being done; "Not now"
+     gives the conversation back. */
+  .chatcol:has(> .unplaced:not(.shut)) > :not(.chead,.unplaced){display:none}
 }
 /* Narrow shells get tighter rows rather than losing the second pane. */
 @media (max-width:900px){
@@ -944,21 +949,13 @@ input.perm-tick{width:1.15rem;height:1.15rem;margin:0;accent-color:var(--accent)
 
 /* ---- what this person already has open ---- */
 .openjobs{border-bottom:1px solid var(--hair);background:var(--card)}
-.openjobs>button{display:flex;align-items:center;gap:.5rem;width:100%;padding:.5rem 1.1rem;
-  border:none;background:none;color:var(--ink-2);font:inherit;font-size:.82rem;text-align:left;
-  border-left:4px solid var(--faint)}
-.openjobs.due-soon>button{border-left-color:var(--warn);background:var(--warn-soft)}
-.openjobs.due-late>button{border-left-color:var(--crit);background:var(--warn-soft)}
-.openjobs .latecount{padding:.1em .45em;border-radius:5px;background:var(--crit);color:var(--crit-on);
-  font-size:.68rem;font-weight:800}
-.openjobs .chev{margin-left:auto;color:var(--faint)}
-.openjobs ul{list-style:none;margin:0;padding:.2rem 1.1rem .6rem;display:grid;gap:.3rem}
-.openjobs li{display:flex;gap:.6rem;align-items:baseline;font-size:.82rem;
-  padding-left:.6rem;border-left:3px solid var(--hair)}
-.openjobs li.due-soon{border-left-color:var(--warn)}
-.openjobs li.due-late{border-left-color:var(--crit)}
+.openjobs a{display:flex;align-items:baseline;gap:.2rem .8rem;flex-wrap:wrap;
+  padding:.55rem 1.1rem;border-left:4px solid var(--hair);min-height:2.4rem}
+.openjobs a:hover{background:var(--hair-2)}
+.openjobs a.yours{border-left-color:var(--warn)}
+.openjobs summary{padding:.45rem 1.1rem;cursor:pointer;font-size:.8rem;color:var(--muted)}
 .openjobs .js{font-weight:600;overflow-wrap:anywhere}
-.openjobs .jd{margin-left:auto;color:var(--muted);font-size:.75rem;white-space:nowrap}
+.openjobs .jd{margin-left:auto;color:var(--muted);font-size:.8rem}
 
 /* The original, one tap away and never thrown away. Quiet inside the bubble:
    it is a footnote on the message, not part of what was said. */
@@ -1367,7 +1364,7 @@ input.perm-tick{width:1.15rem;height:1.15rem;margin:0;accent-color:var(--accent)
 .badge.j-waiting{background:var(--sunk);color:var(--muted)}
 .badge.j-moving{background:var(--tn-soft);color:var(--tn-ink)}
 .badge.j-stuck{background:var(--vd-soft);color:var(--vd-ink)}
-.allof{margin-left:auto;font-size:.68rem;font-weight:600;letter-spacing:0;
+.allof{display:inline-flex;align-items:center;min-height:2rem;margin-left:auto;font-size:.8rem;font-weight:600;letter-spacing:0;
   text-transform:none;color:var(--accent)}
 @media (max-width:560px){
   /* On a phone the three facts stack rather than fight for one line: the
@@ -1933,7 +1930,9 @@ a.metric:hover{border-color:var(--accent)}
 
    The row holding the messages and this rail; the composer sits under the row,
    so a note and a half-written reply are on screen together. */
-.threadbody{flex:1 1 0;min-height:0;min-width:0;display:flex;flex-direction:column}
+.threadbody{flex:1 1 0;min-height:8.5rem;min-width:0;display:flex;flex-direction:column}
+/* What sits above the messages gives way before the messages do. */
+.chatcol > .unplaced:not(.shut){flex:0 1 auto;min-height:0;overflow-y:auto}
 .threadbody > .msgs{flex:1 1 0;min-width:0}
 
 /* THE PHONE IS THE DEFAULT, because 390px is where this is hardest. The rail
@@ -3342,7 +3341,8 @@ a.metric:hover{border-color:var(--accent)}
    Ink is left alone here, so the row keeps whatever colour its category gave
    it -- a background that moves with the theme and an ink that does not is
    the fault card-picture.mjs now fails on. */
-.row.unread{background:var(--accent-soft)}
+/* No tint. With most rows unread the whole list was one blue slab, and the
+   selected row could not be told from the rest. */
 .row.unread .rname{font-weight:800}
 .row.unread .rprev{color:var(--ink-2)}
 .row.unread .rtime{color:var(--accent-ink);font-weight:700}
@@ -3475,6 +3475,9 @@ a.metric:hover{border-color:var(--accent)}
 .unplaced{margin:.8rem 1rem;padding:.9rem 1rem;border-radius:10px;
   background:var(--warn-soft);border:1px solid var(--warn);
   border-left-width:4px}
+.unplaced.shut{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.5rem .8rem}
+.unplaced.shut .unplaced-head{margin:0}
+.unplaced.shut .btn{flex:0 0 auto}
 .unplaced-head{margin:0 0 .35rem;font-size:.95rem;font-weight:800;color:var(--warn)}
 .unplaced-why{margin:0 0 .6rem;font-size:.85rem;line-height:1.5;color:var(--ink-2)}
 .unplaced-why.dim{color:var(--muted);font-size:.78rem;margin-bottom:0}
@@ -4270,3 +4273,165 @@ button.edrow.dbo:hover{background:var(--sunk)}
   max-height:14rem;overflow-y:auto}
 .buypages{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;margin:1rem 0 2rem;
   color:var(--muted);font-size:.85rem}
+
+/* ---- the maintenance desk ----
+   A list and the open repair. Each side scrolls on its own; on a phone one is
+   shown at a time. */
+.linkbtn{display:inline-flex;align-items:center;min-height:2rem;border:none;background:none;
+  padding:.2rem 0;color:var(--accent);font:inherit;font-size:.85rem;font-weight:600;
+  text-decoration:underline;text-underline-offset:3px;cursor:pointer;text-align:left}
+.linkbtn:hover{color:var(--ink)}
+.desk{flex:1;min-height:0;display:flex;flex-direction:column}
+.desknote{margin:0;padding:.6rem 1.1rem;font-size:.87rem;border-bottom:1px solid var(--hair)}
+.desknote.bad{background:var(--warn-soft);color:var(--warn);font-weight:600}
+.deskbody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr)}
+.desklist{display:flex;flex-direction:column;min-width:0;min-height:0;
+  border-right:1px solid var(--hair);background:var(--rail)}
+.deskpane{min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  background:var(--pane)}
+@media (min-width:780px){.deskbody{grid-template-columns:20rem minmax(0,1fr)}}
+@media (min-width:1100px){.deskbody{grid-template-columns:25rem minmax(0,1fr)}}
+@media (max-width:779px){
+  .deskpane{display:none}
+  .desk-open .deskpane{display:block}
+  .desk-open .desklist,.desk-open .pagebar{display:none}
+}
+.desktabs{display:flex;gap:.2rem;margin:.8rem .9rem .6rem;padding:.2rem;
+  background:var(--sunk);border-radius:var(--radius)}
+.desktabs button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:.35rem;
+  min-height:2.3rem;border:none;border-radius:8px;background:none;color:var(--muted);
+  font-size:.85rem;font-weight:600;white-space:nowrap}
+.desktabs button.on{background:var(--card);color:var(--ink);font-weight:700;
+  box-shadow:0 1px 2px rgba(16,27,45,.1)}
+.deskn{font-variant-numeric:tabular-nums;font-size:.76rem;color:inherit;opacity:.8}
+.deskfind{display:flex;gap:.5rem;padding:0 .9rem .7rem}
+.deskfind input{flex:1 1 auto;min-width:0;padding:.5rem .7rem;border:1px solid var(--hair);
+  border-radius:var(--radius);background:var(--card);color:var(--ink);font:inherit;font-size:.87rem}
+.deskfind select{flex:0 1 8.5rem;min-width:0}
+.deskrows{list-style:none;margin:0;padding:0;flex:1 1 0;min-height:0;overflow-y:auto;
+  overscroll-behavior:contain;border-top:1px solid var(--hair-2)}
+.deskrow{display:grid;gap:.22rem;width:100%;padding:.8rem .95rem;border:none;
+  border-bottom:1px solid var(--hair-2);background:none;text-align:left}
+.deskrow:hover{background:var(--hair-2)}
+.deskrow.on{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent)}
+.drtop{display:flex;align-items:baseline;gap:.5rem}
+.drtitle{flex:1 1 auto;min-width:0;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+.drflag{flex:none;padding:.12em .5em;border-radius:5px;font-size:.7rem;font-weight:700}
+.drflag.u1{background:var(--crit);color:var(--crit-on)}
+.drflag.u2{background:var(--warn-soft);color:var(--warn)}
+.drwhere{font-size:.84rem;color:var(--muted);overflow-wrap:anywhere}
+.drfoot{display:flex;align-items:baseline;gap:.6rem;font-size:.82rem}
+.drstep{flex:1 1 auto;min-width:0;color:var(--muted)}
+.drstep.t-you{color:var(--ink);font-weight:600}
+.drwhen{flex:none;color:var(--muted);font-size:.76rem}
+.deskempty{max-width:26rem;margin:18vh auto 0;padding:0 1.5rem;text-align:center}
+.deskempty h2{margin:0 0 .4rem;font-size:1.1rem}
+.deskempty p{margin:0 0 1rem;color:var(--muted);font-size:.9rem}
+
+.jobpanel{max-width:46rem;padding:1rem 1.3rem 3rem;display:grid;gap:1rem;
+  grid-template-columns:minmax(0,1fr)}
+.jphead{display:flex;align-items:flex-start;gap:.7rem}
+.jphead .chevron{min-width:2.2rem;min-height:2.2rem;font-size:1.7rem}
+@media (min-width:780px){.jphead .chevron{display:none}}
+.jpname{flex:1 1 auto;min-width:0}
+.jpname h2{margin:0;font-size:1.25rem;line-height:1.3;letter-spacing:-.02em;overflow-wrap:anywhere}
+.jpname p{margin:.2rem 0 0;color:var(--ink-2);font-size:.92rem}
+.jpname a{display:inline-flex;align-items:center;min-height:2rem;color:var(--accent);
+  font-weight:600;white-space:nowrap}
+.jpurg{flex:none;min-height:2.2rem}
+.jpurg.u1{border-color:var(--crit);color:var(--crit)}
+.jpurg.u2{border-color:var(--warn);color:var(--warn)}
+.jpstages{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:.35rem;font-size:.78rem;color:var(--muted)}
+.jpstages li{padding-top:.4rem;border-top:4px solid var(--hair)}
+.jpstages li.ok{border-top-color:var(--tn);color:var(--ink);font-weight:600}
+.jptwin{padding:.85rem 1rem;border-radius:12px;background:var(--warn-soft);
+  border:1px solid var(--warn)}
+.jptwin p{margin:0;font-size:.9rem;color:var(--ink)}
+.stepbox{padding:1rem 1.1rem;border-radius:12px;background:var(--card);
+  border:1px solid var(--hair)}
+.stepbox.t-you{border:2px solid var(--accent)}
+.stepbox>h3{margin:0 0 .7rem;font-size:1.08rem;letter-spacing:-.015em}
+.stepsaid{margin:0 0 .6rem;padding:.45rem .7rem;border-radius:8px;background:var(--tn-soft);
+  color:var(--tn-ink);font-size:.88rem;font-weight:600}
+.steplab{display:block;margin:.9rem 0 .35rem;font-size:.86rem;font-weight:700}
+.steplab .opt,.addwho .opt{font-weight:500;color:var(--muted)}
+.stepwhy{display:block;margin:.5rem 0 0;font-size:.84rem;font-weight:400;line-height:1.5;
+  color:var(--muted)}
+.stepwhy a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.stepbox input:not([type=radio]):not([type=checkbox]):not([type=file]),
+.stepbox textarea,.jobwhen input,.jpnote input{padding:.55rem .7rem;border:1px solid var(--hair);
+  border-radius:9px;background:var(--card);color:var(--ink);font:inherit;font-weight:400}
+.stepbox textarea,.steplab>input,.steplab>select,.steplab>textarea{display:block;width:100%;
+  margin-top:.35rem}
+.stepbox textarea{resize:vertical;line-height:1.45}
+.stepbox select,.jobwhen select{min-height:2.5rem}
+.steplab>input[type=date]{width:auto}
+.stepacts{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.9rem}
+.stepacts .btn{min-height:2.6rem;white-space:normal}
+.stepelse{display:flex;flex-wrap:wrap;gap:.1rem 1.1rem;margin-top:.9rem;padding-top:.5rem;
+  border-top:1px solid var(--hair-2)}
+.stepelse:empty{display:none}
+.picks{display:grid;gap:.4rem;margin-top:.6rem}
+.pickrow{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;min-height:2.8rem;
+  padding:.45rem .8rem;border:1px solid var(--hair);border-radius:10px;cursor:pointer}
+.pickrow:hover{border-color:var(--accent)}
+.pickrow.on{border-color:var(--accent);background:var(--accent-soft)}
+.pickrow input{width:1.1rem;height:1.1rem;margin:0;flex:none;accent-color:var(--accent)}
+.pickname{font-weight:700}
+.pickwhy{color:var(--muted);font-size:.83rem}
+.pickhint{margin:0;color:var(--muted);font-size:.87rem}
+.pickmore{display:flex;flex-wrap:wrap;gap:0 1.2rem}
+.addwho{display:grid;gap:.6rem;padding:.9rem;border:1px solid var(--hair);border-radius:10px;
+  background:var(--sunk)}
+.addwho>label:not(.tickline){display:block;font-size:.84rem;font-weight:700}
+.addwho>label:not(.tickline)>:is(input,select){display:block;width:100%;margin-top:.25rem}
+.addwho .tickline{display:flex;align-items:center;gap:.5rem;font-size:.86rem;min-height:2rem}
+.addwho .tickline input{width:1.1rem;height:1.1rem;margin:0;accent-color:var(--accent)}
+.daytime,.quick{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center}
+.daybtn{min-height:2.4rem;padding:.35rem .8rem;border:1px solid var(--hair);border-radius:9px;
+  background:var(--card);font-size:.86rem;font-weight:600;text-align:left}
+.daybtn.on{border-color:var(--accent);background:var(--accent-soft)}
+.quick+textarea{margin-top:.5rem}
+.addfiles{display:inline-flex;align-items:center;min-height:2.4rem;color:var(--accent);
+  font-size:.86rem;font-weight:600;text-decoration:underline;text-underline-offset:3px;
+  cursor:pointer}
+.addfiles:focus-within{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.jpsec{padding:.2rem 0 0;border-top:1px solid var(--hair)}
+.jpsec h3{margin:.8rem 0 .4rem;font-size:.92rem}
+.jpwords{margin:0;white-space:pre-line;overflow-wrap:anywhere}
+.jpsmall{margin:.3rem 0 0;color:var(--muted);font-size:.82rem}
+.jpshots{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.6rem}
+.jpshots .mms{width:8rem;height:8rem;object-fit:cover;margin:0;border-radius:9px}
+.jplines{list-style:none;margin:0;padding:0;display:grid;gap:.4rem}
+.jplines li{padding:.5rem .7rem;border-radius:9px;background:var(--sunk);font-size:.89rem;
+  overflow-wrap:anywhere;white-space:pre-line}
+.jplines li.mine{background:var(--accent-soft)}
+.jplines small{display:block;color:var(--muted);font-size:.76rem}
+.jpcost{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center}
+.jplog{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}
+.jplog li{padding-left:.8rem;border-left:2px solid var(--hair);font-size:.89rem;
+  overflow-wrap:anywhere}
+.jplog small{display:block;color:var(--muted);font-size:.77rem}
+.jpnote{display:flex;gap:.5rem;margin-top:.8rem}
+.jpnote input{flex:1 1 auto;min-width:0}
+.stepbox .unplaced{margin:0}
+.jobwhen{margin:.8rem 0;font-size:.95rem}
+
+/* ---- the thread header's one menu, and unread as a dot ---- */
+.threadmore{position:relative;display:inline-flex}
+.threadmore .ovmenu{min-width:14rem;z-index:30}
+.ovpriv{display:flex;align-items:center;justify-content:space-between;gap:.6rem;
+  padding:.3rem .6rem;font-size:.85rem;font-weight:600}
+.newdot{flex:none;align-self:center;width:.6rem;height:.6rem;border-radius:50%;
+  background:var(--accent)}
+/* On a phone the name keeps its own line and the buttons go under it. Three
+   buttons beside it left the name one letter wide. */
+@media (max-width:639px){
+  .chead{flex-wrap:wrap}
+  .chead .cwho{flex:1 1 60%}
+  .jphead{flex-wrap:wrap}
+  .jpname{flex:1 1 70%}
+  .jpurg{margin-left:2.9rem}
+}
+.openjobs>.oh{margin:0;padding:.5rem 1.1rem 0;font-size:.76rem;font-weight:700;color:var(--muted)}

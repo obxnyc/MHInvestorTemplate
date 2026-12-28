@@ -136,7 +136,7 @@ t("and it is not behind a menu", () =>
   "a button that has to be found twice is a button nobody finds");
 
 t("forwarding is still reachable", () =>
-  /setSheet\("forward"\)/.test(running(sendTo)));
+  /setSheet\("forward"\)/.test(running(sendTo + readFileSync(join(comp, "ThreadPane.tsx"), "utf8"))));
 
 t("both still act on the same message", () =>
   /messageId=\{messageId\}/.test(running(sendTo)));

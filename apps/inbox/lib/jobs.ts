@@ -117,7 +117,15 @@ const URGENT = [
   "toilet", "backed up", "clogged", "overflow",
   "no air", "no a/c", "no ac", "air conditioning", "refrigerator", "fridge",
   "stove", "oven", "mold", "roof", "ceiling",
+  /* "134 Spence Dr — Heat: it's still blowing out cold air" sat at Normal
+     for six weeks because nothing in it says "no heat". */
+  "cold air", "blowing cold", "blowing out cold", "furnace", "thermostat",
+  "falling in", "fell through",
 ];
+
+/** A title that is only the word. "Heat" is a heating fault; "preheat" and
+ *  "wheat" are not, which is why this is a pattern and not in the list. */
+const HEATING = /\bheat(?:ing|er)?\b/;
 
 export function urgencyFromText(text: string): number {
   const t = text.toLowerCase();
@@ -131,7 +139,7 @@ export function urgencyFromText(text: string): number {
   if (DETECTOR.test(t) && !EMERGENCY.some((k) => t.includes(k))) return 2;
 
   if (EMERGENCY.some((k) => t.includes(k))) return 1;
-  if (URGENT.some((k) => t.includes(k))) return 2;
+  if (URGENT.some((k) => t.includes(k)) || HEATING.test(t)) return 2;
   return 3;
 }
 

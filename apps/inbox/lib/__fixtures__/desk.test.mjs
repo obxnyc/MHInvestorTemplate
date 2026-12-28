@@ -1,0 +1,176 @@
+/** What a repair needs next, who is offered for it, and when two tickets are
+ *  one repair. Also the rules on the route that moves a job.
+ *  Run: node lib/__fixtures__/desk.test.mjs */
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { dirname, join } from "node:path";
+import ts from "typescript";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, "../..");
+const read = (p) => readFileSync(join(root, p), "utf8");
+const bare = (s) => s.replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/[^\n]*/g, "");
+
+/* The real files, compiled side by side: desk.ts leans on two others. */
+const out = mkdtempSync(join(tmpdir(), "desk-"));
+for (const f of ["desk", "jobs", "intake-view", "prompts"]) {
+  writeFileSync(join(out, `${f}.mjs`), ts.transpileModule(read(`lib/${f}.ts`), {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText.replace(/from "\.\/([\w-]+)"/g, 'from "./$1.mjs"'));
+}
+const load = (f) => import(pathToFileURL(join(out, `${f}.mjs`)).href);
+const D = await load("desk");
+const { tradeOf } = await load("prompts");
+
+const checks = [];
+const t = (name, fn) => {
+  let ok = false, why = "";
+  try { ok = Boolean(fn()); } catch (e) { why = ` (threw: ${e.message})`; }
+  checks.push([name + why, ok]);
+};
+
+const NOW = Date.parse("2026-12-28T15:00:00Z");
+const at = (h) => new Date(NOW + h * 3600e3).toISOString();
+const job = (o = {}) => ({
+  id: "a", summary: "Back door sticks", detail: null, status: "new", urgency: 3,
+  tradeId: null, unitId: "u1", propertyId: "p1", marketId: "m1", where: "116 Tiff Ln",
+  vendorId: null, staffId: null, who: null, scheduledFor: null, dueAt: null,
+  createdAt: at(-48), completedAt: null, assignedAt: null, partsAt: null,
+  tenantToldAt: null, conversationId: "c1", threadOpen: true, ...o });
+const step = (o) => D.nextStep(job(o), NOW);
+const David = { vendorId: "v1", who: "David" };
+
+/* As they arrived on 27 and 28 December 2026. */
+const TIFF = "116 Tiff Ln, 116 Tiff Ln — No Heat Thermostat Isn&#39;t Working — assigned to <Unassigned>";
+const FORM = "96 Tenant Web Access \n The following issue was submitted via TWA:\nIssue Title: No Heat Thermostat Isn&#39;t Working\nDescription: Thermostat unit Stop working, furnace is out.\nAssigned To: <Unassigned>\n\nTenant: Hollomon, Tammy\nNumber: (555) 555-0100";
+const CUT = FORM.slice(0, 120);
+
+// --- reading it ---
+t("the title is what is wrong and nothing else",
+  () => D.jobTitle(TIFF) === "No Heat Thermostat Isn't Working");
+t("the same from the email itself", () => D.jobTitle(CUT, "a note") === "No Heat Thermostat Isn't Working");
+t("a title typed by hand is left alone", () => D.jobTitle("Gutter — back left corner") !== "" && D.jobTitle("Gutter hanging") === "Gutter hanging");
+t("the tenant's words come out without the form",
+  () => D.jobWords(TIFF, FORM) === "Thermostat unit Stop working, furnace is out.");
+t("no heat is an emergency however it was filed", () => D.urgencyOf(job({ summary: TIFF })) === 1);
+t("unless a person has said otherwise", () => D.urgencyOf(job({ summary: TIFF, urgencySet: true })) === 3);
+t("an ordinary text in the list is not rewritten",
+  () => D.plainSubject("I'm home — come by any time") === "I'm home — come by any time");
+
+// --- which trade ---
+t("no heat is heating", () => D.tradeFromText(TIFF, FORM) === "hvac");
+t("a leaking door is a door", () => D.tradeFromText("Backdoor is leaking") === "handyman");
+t("a stove that will not heat is an appliance", () => D.tradeFromText("Eye on stove no longer heating") === "appliance");
+t("nothing to go on is no answer", () => D.tradeFromText("Please call me") === null);
+/* The words "Tenant" and "operating" hold an ant and a rat. */
+t("a no-heat request is not asked the pest questions",
+  () => tradeOf("96 Tenant Web Access. No heat, not operating") === "hvac");
+t("ants still are", () => tradeOf("There are ants in the kitchen") === "pest");
+t("and a clogged drain is still plumbing", () => tradeOf("the drain is clogged") === "plumbing");
+
+// --- the one next step, in order ---
+t("no home comes before everything", () => step({ unitId: null, ...David }).need === "place");
+t("then who", () => step().need === "assign");
+t("a new vendor with no date is given a day before being chased",
+  () => step({ ...David, status: "assigned", assignedAt: at(-3) }).tab === "waiting"
+     && step({ ...David, status: "assigned", assignedAt: at(-30) }).need === "date");
+t("an emergency is chased the same day",
+  () => step({ ...David, status: "assigned", urgency: 1, assignedAt: at(-3) }).need === "date");
+t("a visit still to come is not yours to do",
+  () => step({ ...David, status: "scheduled", scheduledFor: at(20) }).tab === "waiting");
+t("nor is one that started an hour ago",
+  () => step({ ...David, status: "scheduled", scheduledFor: at(-1) }).tab === "waiting");
+t("one from yesterday is", () => step({ ...David, status: "scheduled", scheduledFor: at(-24) }).need === "check");
+t("parts wait, then are asked about",
+  () => step({ ...David, status: "needs_parts", partsAt: at(-24) }).tab === "waiting"
+     && step({ ...David, status: "needs_parts", partsAt: at(-24 * 6) }).need === "parts");
+const fixed = { ...David, status: "done", completedAt: at(-2) };
+t("a finished repair asks for the tenant to be told", () => step(fixed).need === "wrap");
+t("and stops once they have been", () => step({ ...fixed, tenantToldAt: at(-1) }).tab === "done");
+t("being told BEFORE it was finished does not count",
+  () => step({ ...fixed, tenantToldAt: at(-5) }).need === "wrap");
+t("old finished work does not ask", () => step({ ...fixed, completedAt: at(-24 * 20) }).tab === "done");
+t("nor does work on a closed conversation", () => step({ ...fixed, threadOpen: false }).tab === "done");
+
+// --- the order ---
+t("emergencies, then a missed visit, then oldest", () => [
+  job({ id: "new", createdAt: at(-1) }), job({ id: "old", createdAt: at(-90) }),
+  job({ id: "missed", createdAt: at(-2), ...David, scheduledFor: at(-24) }),
+  job({ id: "heat", summary: "No heat", createdAt: at(-1) }),
+].sort(D.byDesk(NOW)).map((j) => j.id).join() === "heat,missed,old,new");
+
+// --- who is offered ---
+const v = (id, o) => ({ id, name: id, company: null, phone: null, canText: true,
+  preferred: false, trades: ["hvac"], markets: [], insuredUntil: null, ...o });
+const did = (vendorId, tradeId, propertyId) => ({ vendorId, tradeId, propertyId, status: "done" });
+const offered = (vendors, history = []) =>
+  D.offersFor("hvac", job(), vendors, history).map((o) => o.vendor.id).join();
+t("only people who do the work", () => offered([v("plumber", { trades: ["plumbing"] }), v("david")]) === "david");
+t("the one you call first is first, whatever the history",
+  () => offered([v("busy"), v("first", { preferred: true })],
+    Array(9).fill(did("busy", "hvac", "p1"))) === "first,busy");
+t("then whoever has worked at that home",
+  () => offered([v("a"), v("b")], [did("b", "hvac", "p1"), did("a", "hvac", "p2")]) === "b,a");
+t("somebody who only works elsewhere is not offered",
+  () => offered([v("far", { markets: ["m2"] }), v("near", { markets: ["m1"] })]) === "near");
+t("no trade, nobody guessed at", () => D.offersFor(null, job(), [v("david")], []).length === 0);
+
+// --- the words ---
+t("the vendor is told where, what and who to ring", () => {
+  const s = D.vendorDraft(job({ summary: TIFF, detail: FORM }), { name: "Hollomon, Tammy", phone: "(555) 555-0100" });
+  return /EMERGENCY/.test(s) && /116 Tiff Ln/.test(s) && /furnace is out/.test(s)
+    && /Tammy \(555\) 555-0100/.test(s) && !/&#39;|TWA|Unassigned/.test(s);
+});
+t("the tenant is never given a day nobody set",
+  () => !/Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday/.test(
+    D.tenantDraft(job({ ...David, status: "assigned", dueAt: at(20) }), "Tammy")));
+t("and is given the one that was",
+  () => /Tuesday, December 29 at 10:00 AM/.test(
+    D.tenantDraft(job({ ...David, status: "scheduled", scheduledFor: at(24) }), "Hollomon, Tammy")));
+
+// --- one repair written down twice ---
+const first = job({ id: "one", summary: TIFF, detail: FORM });
+const second = job({ id: "two", summary: CUT, detail: "Dispatched to David and he went Sunday" });
+t("the two Tiff Ln tickets are seen to be one", () => D.twinOf(first, [first, second])?.id === "two"
+  && D.twinOf(second, [first, second])?.id === "one");
+t("two different faults at one home are not",
+  () => D.twinOf(first, [first, job({ id: "x", summary: "Sink leaking" })]) === null);
+t("nor the same fault next door", () => D.twinOf(first, [{ ...second, unitId: "u2" }]) === null);
+t("nor one already closed", () => D.twinOf(first, [{ ...second, status: "cancelled" }]) === null);
+
+// --- the route that moves a job ---
+const src = bare(read("app/api/jobs/[id]/step/route.ts"));
+const block = (name) => {
+  const i = src.indexOf(`case "${name}": {`);
+  if (i < 0) throw new Error(`no ${name} step`);
+  let depth = 0;
+  for (let k = src.indexOf("{", i); k < src.length; k++) {
+    if (src[k] === "{") depth++;
+    if (src[k] === "}" && --depth === 0) return src.slice(i, k);
+  }
+  throw new Error("unbalanced");
+};
+t("only the desk may move a job", () => /if \(!isDesk\(me\.role\)\) return no\(/.test(src));
+t("a vendor is texted from one place, and only when asked to be", () => {
+  const calls = src.split("await textVendor(").length - 1;
+  const before = block("assign").split("await textVendor(")[0];
+  return calls === 1 && /if \(wantsText\) \{[^}]*$/.test(before);
+});
+t("the job is claimed before the text goes", () => {
+  const b = block("assign");
+  return b.indexOf("await claim") > 0 && b.indexOf("await claim") < b.indexOf("await textVendor(");
+});
+t("and put back when it does not go", () => /if \(!sent\.ok\)[\s\S]*update\(before\)/.test(block("assign")));
+t("nothing here deletes anything", () => !/\.delete\(/.test(src));
+t("combining refuses two different homes", () => /other\.unit_id !== job\.unit_id/.test(block("combine")));
+t("the thread offers the ticket that is there before a new one", () => {
+  const s = bare(read("components/SendTo.tsx"));
+  return s.indexOf("if (ticketId)") > 0 && s.indexOf("if (ticketId)") < s.indexOf("Create ticket")
+    && /ticketId=\{data\.jobs/.test(bare(read("components/ThreadPane.tsx")));
+});
+
+for (const [n, ok] of checks) console.log(`${ok ? "  ok " : "FAIL "} ${n}`);
+const bad = checks.filter(([, ok]) => !ok).length;
+console.log(bad ? `\n${bad} of ${checks.length} failed` : `\nall ${checks.length} hold`);
+process.exit(bad ? 1 : 0);

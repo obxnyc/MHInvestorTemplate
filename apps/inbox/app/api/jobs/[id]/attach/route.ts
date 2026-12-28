@@ -59,6 +59,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     }, { status: 400 });
   }
 
+  /* WHICH HALF OF THE PAIR. What was wrong and what was fixed are two
+     columns, and the second is what lets a job be closed. The office gets
+     sent finished photos by text as often as a vendor uploads them. */
+  const proof = form.get("as") === "proof";
   const db = supabaseAdmin();
   const added: string[] = [];
   const refused: string[] = [];
@@ -86,7 +90,18 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     added.push(path);
   }
 
-  if (added.length) {
+  if (added.length && proof) {
+    const { data: fresh } = await db.from("work_orders")
+      .select("completion_photos").eq("id", id).maybeSingle();
+    const { error } = await db.from("work_orders").update({
+      completion_photos: [...((fresh?.completion_photos ?? []) as string[]), ...added],
+    }).eq("id", id);
+    if (error) {
+      return NextResponse.json({
+        error: `The files uploaded but could not be attached to the job. ${error.message}`,
+      }, { status: 500 });
+    }
+  } else if (added.length) {
     /* Appended to what is there rather than replacing it: two people
        adding a photograph at the same time must not lose one. */
     const { data: fresh } = await db.from("work_orders")

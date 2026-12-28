@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { unescapeHtml } from "@/lib/desk";
 import { readIntake, sentWhen } from "@/lib/intake-view";
 
 /**
@@ -18,6 +19,7 @@ import { readIntake, sentWhen } from "@/lib/intake-view";
 export default function IntakeCard({ body, label }: { body: string; label: string }) {
   const [showRaw, setShowRaw] = useState(false);
   const v = readIntake(body);
+  const plain = (s: string) => unescapeHtml(s);
 
   if (!v.readable) return <p className="rawmail">{body}</p>;
 
@@ -31,9 +33,9 @@ export default function IntakeCard({ body, label }: { body: string; label: strin
       </div>
 
       {v.place && <p className="iplace">{v.place}</p>}
-      {v.title && <p className="ititle">{v.title}</p>}
+      {v.title && <p className="ititle">{plain(v.title)}</p>}
       {v.description && v.description !== v.title && (
-        <p className="idesc">{v.description}</p>
+        <p className="idesc">{plain(v.description)}</p>
       )}
 
       {(v.tenant || v.phone) && (

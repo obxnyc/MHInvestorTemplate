@@ -147,7 +147,7 @@ export default function Directory() {
             <span className="p-sub">
               {v.trades.map(tradeLabel).join(" · ") || "No trade set"}
               {v.markets.length ? ` — ${v.markets.map(marketLabel).join(", ")}` : ""}
-              {" · "}{v.phone}
+              {" · "}{v.phone || "No number yet, so they can't be texted"}
               {v.notes ? ` · ${v.notes}` : ""}
             </span>
             <span className="p-acts">
@@ -201,7 +201,7 @@ function VendorSheet(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        fullName: name, company, phone, email, notes, preferred,
+        id: vendor?.id, fullName: name, company, phone, email, notes, preferred,
         trades: picked, markets: where,
       }),
     });
@@ -225,7 +225,9 @@ function VendorSheet(
         <label className="fieldlab" htmlFor="vc">Company <span className="opt">— optional</span></label>
         <input id="vc" value={company} onChange={(e) => setCompany(e.target.value)} />
 
-        <label className="fieldlab" htmlFor="vp">Mobile number</label>
+        <label className="fieldlab" htmlFor="vp">
+          Mobile number <span className="opt">— needed to text them jobs</span>
+        </label>
         <input id="vp" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)}
                placeholder="(252) 555-0142" />
 
