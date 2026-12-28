@@ -32,10 +32,11 @@ export default function QueueSelects(
     unclaimed: { who: "unclaimed", show: null },
     closing: { who: null, show: "closing" },
     review: { who: null, show: "review" },
+    rent: { who: null, show: "rent" },
     all: { who: null, show: "all" },
   };
   const now = who !== "everyone" ? who
-    : ["closing", "review", "all"].includes(show) ? show : "";
+    : ["closing", "review", "rent", "all"].includes(show) ? show : "";
 
   return (
     <div className="tabsrow selrow">
@@ -51,6 +52,7 @@ export default function QueueSelects(
         <option value="mine">Assigned to me</option>
         <option value="unclaimed">Unassigned{unclaimed ? ` (${unclaimed})` : ""}</option>
         <option value="closing">Ready to close{closing ? ` (${closing})` : ""}</option>
+        <option value="rent">Behind on rent</option>
         <option value="review">Needs category review</option>
         <option value="all">Open and closed</option>
       </select>

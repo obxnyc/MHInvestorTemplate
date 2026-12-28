@@ -55,6 +55,14 @@ export default async function ConversationList(
   if (show === "unread" && !everywhere) query = query.eq("status", "open");
   if (show === "closing") query = query.gt("closure_prompts", 0).eq("status", "open");
   if (show === "review") query = query.lt("category_confidence", 0.75).eq("status", "open");
+  /* Everybody with rent owing, whatever their conversation is about, and
+     whether or not it is still open. */
+  if (show === "rent") {
+    const { data: owing, error } = await supabase.from("collection_accounts")
+      .select("contact_id").gt("balance_cents", 99).not("contact_id", "is", null);
+    if (error) throw new Error(`reading who owes rent: ${error.message}`);
+    query = query.in("contact_id", (owing ?? []).map((a) => a.contact_id as string));
+  }
   // The category tab narrows whatever the status tab already chose, so
   // "Closed + Maintenance" is a real view rather than two competing filters.
   if (cat !== "all" && CATEGORIES.includes(cat as Category)) query = query.eq("category", cat);
@@ -142,7 +150,7 @@ export default async function ConversationList(
   })
     // Only when nothing narrower is being asked for: a staff thread is not a
     // maintenance request and must not pad out a filtered queue.
-    .filter(() => cat === "all" && who === "everyone" && (show !== "closed" || everywhere))
+    .filter(() => cat === "all" && who === "everyone" && show !== "rent" && (show !== "closed" || everywhere))
     .sort((a, b) => b.at.localeCompare(a.at));
 
   /* IS THERE SOMETHING HERE I HAVE NOT SEEN.

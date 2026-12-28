@@ -43,6 +43,8 @@ const SIGNED_IN = [
   ["desk", "/home"], ["desk", "/timesheets"], ["desk", "/jobs"],
   /* A repair opened, which is where the whole job is run from. */
   ["desk", "/jobs?job=w4"],
+  /* Late rent, and one tenant opened. */
+  ["desk", "/collections"], ["desk", "/collections?tenant=902"],
   ["desk", "/leasing"], ["desk", "/properties"], ["desk", "/"],
   ["desk", "/owners"],
   // The investor with two homes, and the one with none. The papers are

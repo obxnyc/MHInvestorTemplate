@@ -76,15 +76,17 @@ async function through(
   return { rows, partial, readAs };
 }
 
-export async function pullDelinquency(day: string, seconds = 42): Promise<Report> {
-  const blank: Report = {
-    day, ok: false, error: null, debtors: [], tenantsRead: 0, partial: false,
-    using: null, readAs: {},
-  };
+export type Roster =
+  | { ok: false; error: string }
+  | { ok: true; rows: Record<string, unknown>[]; partial: boolean; readAs: Record<string, string>; using: string };
 
+/** Every tenant record with its balance on it, however many spellings and
+ *  sign-ins that takes. The morning report and the collections screen read
+ *  the same roster, so they cannot disagree about who owes. */
+export async function readRoster(seconds = 42): Promise<Roster> {
   let auth = await rmAuthorize();
   if (!auth.ok) {
-    return { ...blank, error: "Rent Manager would not accept the sign-in, so no balances could be read." };
+    return { ok: false, error: "Rent Manager would not accept the sign-in, so no balances could be read." };
   }
   const until = Date.now() + seconds * 1000;
   let tried: string[] = [];
@@ -118,14 +120,24 @@ export async function pullDelinquency(day: string, seconds = 42): Promise<Report
   }
   if (!found) {
     return {
-      ...blank,
+      ok: false,
       error: "Rent Manager answered, but none of the ways of asking returned a balance. "
         + tried.join(" | "),
     };
   }
 
-  const { using } = found;
-  const { rows, partial, readAs } = found.got;
+  return { ok: true, using: found.using, ...found.got };
+}
+
+export async function pullDelinquency(day: string, seconds = 42): Promise<Report> {
+  const blank: Report = {
+    day, ok: false, error: null, debtors: [], tenantsRead: 0, partial: false,
+    using: null, readAs: {},
+  };
+  const found = await readRoster(seconds);
+  if (!found.ok) return { ...blank, error: found.error };
+
+  const { using, rows, partial, readAs } = found;
   const early = { total: 0, tenants: 0 };
   const owing: { id: number; name: string; status: string | null; balance: number; oldest: string | null }[] = [];
   for (const t of rows) {

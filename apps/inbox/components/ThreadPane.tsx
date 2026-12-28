@@ -16,6 +16,7 @@ import MessageMenu from "./MessageMenu";
 import Seen, { type Read } from "./Seen";
 import CategoryPicker from "./CategoryPicker";
 import OpenJobs, { type Job } from "./OpenJobs";
+import RentLine from "./RentLine";
 import VendorJobs, { type VendorJob } from "./VendorJobs";
 import Bubble from "./Bubble";
 import ContactEditor from "./ContactEditor";
@@ -333,6 +334,7 @@ export default function ThreadPane(
       ) : null}
 
       <OpenJobs jobs={data.jobs ?? []} />
+      {contact && <RentLine contactId={String(contact.id)} />}
 
       {/* Two different questions, and a vendor's thread only has an answer to
           the second: what is outstanding at this address, and what is this

@@ -2537,3 +2537,37 @@ as a number, however it was written (`#48`, `Rd48`, `048`), and never guesses
 at one: lot 49 is another family. Misspellings, the searcher's or the
 tenant's, come last under **Close spellings**. Open work orders come before
 completed ones in every order, and an open emergency before everything.
+
+### Late rent, and the payments the bank sends back
+
+https://app.larabeehomesllc.com/collections (28 December 2026). `nextStep` in
+`lib/collections.ts` is the ONE next step for a tenant, and the list, the
+panel, the line above a conversation and the texts all read `tenants()` in
+`lib/collections-sync.ts`. Evictions read `lib/rent-standing.ts`.
+
+**Two switches, both off until Cade turns them on**, in `collection_settings`:
+`sending` (no rent text leaves while it is off, pressed or automatic) and
+`returns_mode` (`off`, `press`, `auto`: whether anything is written to Rent
+Manager). Never turn either on from a migration or the connector.
+
+Zego emails its returned payment report from noreply@gozego.com; there is no
+Zego login here. Its account number is NOT Rent Manager's tenant id, so a
+return is matched by a name exactly one tenant has, or by a person. The entry
+is claimed in the database first, the ledger is read before and after, and an
+answer that never came keeps the claim: trying again is how a balance is
+charged twice. Rent Manager may add the $35 fee itself with the reversal, so
+the fee goes in only if it is not already there. **The body of that write has
+never met the real service** (OPTIONS says POST is allowed, no more).
+
+**The fee is not on every return** (`feeFor`). The leases say "max applicable
+by law" (Cade, 28 December 2026). G.S. 25-3-506 allows $35 on a CHECK refused
+for insufficient funds or no account; it does not mention electronic payments,
+which is what Zego's are. So $35 goes on those two reasons only, and a stopped
+or disputed payment is reversed with no fee.
+
+A demand on file cannot be edited or deleted, because the ten days count from
+it. A plan is kept by the balance coming down, and a payment that is later
+returned stops keeping it.
+
+`npm run test:collections` runs the rules, 069 and 080 on a real Postgres, the
+report matching and the entry against a made-up ledger.

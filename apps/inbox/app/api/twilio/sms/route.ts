@@ -10,6 +10,7 @@ import { toEnglish } from "@/lib/translate";
 import { escapeXml } from "@/lib/voice";
 import { parseTransfer, resolveTarget } from "@/lib/transfer-words";
 import { transferCall } from "@/lib/transfer";
+import { heardOptOut } from "@/lib/collections-sync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -179,7 +180,7 @@ export async function POST(req: Request) {
     ? `\n\n[${failed} attachment${failed > 1 ? "s" : ""} could not be saved — ask them to resend]`
     : "";
 
-  const { error } = await db.from("messages").insert({
+  const { data: filed, error } = await db.from("messages").insert({
     conversation_id: convo.id,
     direction: "inbound",
     body: body + noteLostMedia,
@@ -189,12 +190,16 @@ export async function POST(req: Request) {
     twilio_sid: sid,
     status: "received",
     sent_by: null, // inbound is never attributed to an employee
-  });
+  }).select("id").maybeSingle();
   // 23505 = the unique index caught a retry that raced past the check above
   if (error && error.code !== "23505") {
     console.error("message insert failed", error);
     return new NextResponse("error", { status: 500 });
   }
+
+  /* "Stop texting me", in any words. Read here, where every text arrives, so
+     no rent reminder can be scheduled past it. */
+  await heardOptOut(db, from, readable, filed?.id ?? null);
 
   await db.from("conversations")
     .update({ last_message_at: new Date().toISOString(), status: "open",
