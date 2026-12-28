@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { dollars, shortDay } from "@/lib/collections";
-import { reasonWords } from "@/lib/returns";
+import { feeFor, reasonWords } from "@/lib/returns";
 import type { ReturnRow } from "@/lib/collections-sync";
 import type { RentDesk } from "@/app/api/collections/route";
 
@@ -11,14 +11,14 @@ export default function ReturnCard({ r, desk, busy, act }: {
 }) {
   const [other, setOther] = useState(false);
   const [how, setHow] = useState("");
-  const fee = desk.settings.nsfFeeCents, on = desk.settings.returnsMode !== "off";
+  const fee = feeFor(r, desk.settings.nsfFeeCents), on = desk.settings.returnsMode !== "off";
   return (
     <div className="retcard">
       <p className="stepwhy">
         {dollars(r.cents)} paid {shortDay(r.paidOn)} was returned: {reasonWords(r.code, r.reason).toLowerCase()}. Rent Manager still counts it as paid.
       </p>
       {r.problem && <p className="err">{r.problem}</p>}
-      {!on && !r.enteredAt && <p className="stepwhy">Reverse it in Rent Manager{fee ? ` and add the ${dollars(fee)} NSF fee` : ""}. This clears by itself once Rent Manager shows it.</p>}
+      {!on && !r.enteredAt && <p className="stepwhy">Reverse it in Rent Manager{fee ? ` and add the ${dollars(fee)} NSF fee` : ", with no NSF fee"}. This clears by itself once Rent Manager shows it.</p>}
       {other ? (
         <>
           <label className="steplab">How was it dealt with?<input value={how} onChange={(e) => setHow(e.target.value)} /></label>
@@ -31,7 +31,7 @@ export default function ReturnCard({ r, desk, busy, act }: {
         <div className="stepacts">
           {on && !r.enteredAt && (
             <button type="button" className="btn pri" disabled={busy} onClick={() => void act({ action: "return-enter", txn: r.txn })}>
-              Reverse it{fee ? ` and add the ${dollars(fee)} fee` : ""}
+              Reverse it{fee ? ` and add the ${dollars(fee)} fee` : ", with no fee"}
             </button>
           )}
           <button type="button" className="btn" onClick={() => setOther(true)}>Dealt with another way</button>

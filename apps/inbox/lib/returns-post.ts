@@ -83,9 +83,15 @@ export async function enterReturn(
   const now = after?.payments.find((p) => p.id === entry.paymentId);
   if (!after || !now?.reversedOn) return doubt("The reversal was sent, but Rent Manager does not show it yet.");
   const done = { paymentId: entry.paymentId, reversedOn: now.reversedOn };
-  if (!feeCents) return { state: "entered", say: "Reversed in Rent Manager.", feeCents: null, ...done };
-
   const had = new Set(before.charges.map((c) => c.id));
+  if (!feeCents) {
+    // Rent Manager may add its own fee to any reversal, wanted or not.
+    const extra = after.charges.find((c) => !had.has(c.id));
+    return extra
+      ? { ...doubt(`The payment is reversed, but Rent Manager added a $${(extra.cents / 100).toFixed(2)} charge that was not asked for.`), ...done, feeCents: extra.cents }
+      : { state: "entered", say: "Reversed in Rent Manager, with no fee.", feeCents: null, ...done };
+  }
+
   const fee = (l: Ledger | null) => l?.charges.find((c) => !had.has(c.id) && c.cents === feeCents);
   if (!fee(after)) {
     const add = await books.post(`/Tenants/${entry.tenantId}/Charges`, feeBody(entry.tenantId, feeCents, today, r.paidOn));

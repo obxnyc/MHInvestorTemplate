@@ -84,6 +84,10 @@ t("never twice", () => "no" in entry({ enteredAt: "2026-12-04T10:00:00Z" }));
 t("never when Rent Manager already has it", () => "no" in entry({}, { state: "reversed", paymentId: 10, reversedOn: "2026-12-04", feeCents: null }));
 t("never on a guess", () => "no" in entry({}, { state: "unsure", why: "x" }) && "no" in entry({ tenantId: null }));
 t("never more than the law allows", () => "no" in entry({}, standing, 3501) && !("no" in entry({}, standing, 3500)));
+t("the fee goes on insufficient funds and no account, and on nothing else", () =>
+  ["R01", "R02", "R03"].every((code) => R.feeFor({ code, reason: "x" }, 3500) === 3500)
+  && ["R07", "R08", "R10", "R16", "R29"].every((code) => R.feeFor({ code, reason: "x" }, 3500) === 0)
+  && R.feeFor({ code: null, reason: "Insufficient Funds" }, 3500) === 3500 && R.feeFor({ code: null, reason: "Chargeback" }, 3500) === 0);
 
 const bad = checks.filter(([, ok]) => !ok);
 for (const [name, ok] of checks) console.log(`${ok ? "ok  " : "FAIL"} ${name}`);

@@ -7,7 +7,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { rmAuthorize, rmPost, type RmSession } from "./rentmanager";
 import { newYork } from "./delinquency";
 import { enterReturn, type Books, type Ledger, type Outcome } from "./returns-post";
-import { inBooks, readReport, reasonWords, sheetRows, whoseIs, type Return } from "./returns";
+import { feeFor, inBooks, readReport, reasonWords, sheetRows, whoseIs, type Return } from "./returns";
 
 type Db = SupabaseClient;
 type Row = Record<string, unknown>;
@@ -152,7 +152,7 @@ export async function enterOne(db: Db, txn: string, feeCents: number, by: string
   const out = await enterReturn({
     txn, cents: Number(r.cents), paidOn: String(r.paid_on), tenantId,
     enteredAt: r.entry_at ? String(r.entry_at) : null, why: reasonWords(r.code as string | null, String(r.reason)),
-  }, tenantId ? await takenBy(db, tenantId, txn) : new Set(), feeCents, newYork(new Date()).day, books, {
+  }, tenantId ? await takenBy(db, tenantId, txn) : new Set(), feeFor({ code: r.code as string | null, reason: String(r.reason) }, feeCents), newYork(new Date()).day, books, {
     take: async (t) => {
       const { data } = await db.from("payment_returns").update({ entry_at: new Date().toISOString(), entry_by: by, entry_problem: null })
         .eq("txn", t).is("entry_at", null).select("txn");

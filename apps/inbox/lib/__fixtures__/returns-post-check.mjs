@@ -91,6 +91,9 @@ await t("an unreadable ledger enters nothing", async () => { const b = books({ b
 await t("no tenant chosen enters nothing", async () => { const b = books(); await go(b, claims(), { tenantId: null }); return !b.posts.length; });
 await t("a fee over the legal limit enters nothing", async () => { const b = books(); await go(b, claims(), {}, 4000); return !b.posts.length; });
 await t("with no fee set, only the reversal", async () => { const b = books(), o = await go(b, claims(), {}, 0); return o.state === "entered" && newFees(b) === 0; });
+await t("no fee wanted, but Rent Manager adds one by itself: a person is told", async () => {
+  const o = await go(books({ feeItself: true }), claims(), {}, 0); return o.state === "in_doubt" && o.feeCents === 3500 && /not asked for/.test(o.say);
+});
 
 const bad = checks.filter(([, ok]) => !ok);
 for (const [name, ok] of checks) console.log(`${ok ? "ok  " : "FAIL"} ${name}`);

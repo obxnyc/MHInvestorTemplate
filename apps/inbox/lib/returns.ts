@@ -201,6 +201,19 @@ export function inBooks(
 /** N.C.G.S. 25-3-506: no more than $35 for a returned check. */
 export const NSF_CAP_CENTS = 3500;
 
+/**
+ * The fee for this return, or none.
+ *
+ * That law allows it when the bank refused for insufficient funds or because
+ * there was no account, and says nothing of a stopped or disputed payment. The
+ * leases allow "the maximum applicable by law", so those are reversed with no
+ * fee and a person decides.
+ */
+export function feeFor(r: { code: string | null; reason: string }, cents: number): number {
+  const covered = r.code ? ["R01", "R02", "R03"].includes(r.code) : /insufficient|\bnsf\b/i.test(r.reason);
+  return covered ? cents : 0;
+}
+
 export type Entry = { txn: string; tenantId: number; paymentId: number; cents: number; feeCents: number; on: string };
 
 /**

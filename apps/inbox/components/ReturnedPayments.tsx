@@ -106,7 +106,7 @@ export default function ReturnedPayments({ desk, reload, onBack, onOpen }: {
           ))}
         </div>
         <form className="jpnote" onSubmit={(e) => { e.preventDefault(); void act({ action: "settings", nsfFee: fee }); }}>
-          <label className="steplab" htmlFor="nsffee">NSF fee <span className="opt">(North Carolina allows up to $35)</span></label>
+          <label className="steplab" htmlFor="nsffee">NSF fee <span className="opt">(up to $35, for insufficient funds or no bank account)</span></label>
           <input id="nsffee" inputMode="decimal" value={fee} disabled={!desk.isAdmin} onChange={(e) => setFee(e.target.value)} />
           {desk.isAdmin && <button className="btn" disabled={busy}>Save fee</button>}
         </form>

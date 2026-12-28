@@ -2559,6 +2559,12 @@ charged twice. Rent Manager may add the $35 fee itself with the reversal, so
 the fee goes in only if it is not already there. **The body of that write has
 never met the real service** (OPTIONS says POST is allowed, no more).
 
+**The fee is not on every return** (`feeFor`). The leases say "max applicable
+by law" (Cade, 28 December 2026). G.S. 25-3-506 allows $35 on a CHECK refused
+for insufficient funds or no account; it does not mention electronic payments,
+which is what Zego's are. So $35 goes on those two reasons only, and a stopped
+or disputed payment is reversed with no fee.
+
 A demand on file cannot be edited or deleted, because the ten days count from
 it. A plan is kept by the balance coming down, and a payment that is later
 returned stops keeping it.
