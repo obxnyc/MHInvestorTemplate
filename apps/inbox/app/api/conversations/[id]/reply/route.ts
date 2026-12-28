@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { reachFor } from "@/lib/reachable";
-import { sendEmail } from "@/lib/notify";
+import { sendEmailChecked } from "@/lib/notify";
+import { logJob } from "@/lib/job-log";
 import { supabaseServer, requireStaff } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { twilioClient, publicBase, toMsgStatus } from "@/lib/twilio";
@@ -16,7 +17,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (!staff) return NextResponse.json({ error: "not signed in" }, { status: 401 });
 
   const { id } = await ctx.params;
-  const { body, media } = await req.json() as { body?: string; media?: unknown };
+  const { body, media, jobId } = await req.json() as
+    { body?: string; media?: unknown; jobId?: unknown };
 
   // Paths come back from the attach route, which means they come back through
   // a browser, which means they are not to be believed. Each is checked
@@ -126,13 +128,16 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (reach.by === "email") {
     channel = "email";
     try {
-      await sendEmail(to,
+      /* Asked whether it went. The best-effort sender returns nothing at all
+         when the mail service refuses, and that was recorded as sent. */
+      const sent = await sendEmailChecked([to],
         /* What it is about, so it threads in their mail client rather
            than arriving as a bare message from nobody about nothing. */
         String((convo as { subject?: string | null }).subject || "")
           || "Your maintenance request",
         wire);
-      status = "sent";
+      status = sent.ok ? "sent" : "failed";
+      if (!sent.ok) console.error("email reply refused", sent.detail);
     } catch (e) {
       status = "failed";
       console.error("email reply failed", e);
@@ -181,6 +186,17 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       error: "It went out, but we couldn't write it to the thread. Tell somebody —"
         + " the tenant has it and the record does not.",
     }, { status: 500 });
+  }
+
+  /* TOLD ABOUT A JOB, from the maintenance screen. Only when it went, and
+     only for a job that belongs to this thread: the id came from a browser. */
+  if (typeof jobId === "string" && jobId && status !== "failed") {
+    const { data: job } = await db.from("work_orders").select("id")
+      .eq("id", jobId).eq("conversation_id", id).maybeSingle();
+    if (job) {
+      await logJob(db, job.id, "tenant_told", text || "Sent a picture",
+        { staffId: staff.id, name: staff.full_name });
+    }
   }
 
   // A photograph with no caption still has to say something in the list, or

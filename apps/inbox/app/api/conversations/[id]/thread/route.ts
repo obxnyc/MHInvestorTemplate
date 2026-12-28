@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { supabaseServer, requireStaff } from "@/lib/supabase-server";
 import { signMedia } from "@/lib/media";
 import { reachFor } from "@/lib/reachable";
+import { jobTitle, nextStep, tradeFromText } from "@/lib/desk";
 import { settleConversation } from "@/lib/receipts";
 
 export const runtime = "nodejs";
@@ -80,11 +81,11 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
 
   const jobsQuery = supabase
     .from("work_orders")
-    .select("id, summary, status, due_at, assigned_vendor, assigned_tech, conversation_id, vendor:assigned_vendor(id, full_name), tech:assigned_tech(full_name), units(label, properties(name))")
-    .neq("status", "done")
-    .order("due_at", { ascending: true, nullsFirst: false });
+    .select("id, summary, detail, status, urgency, due_at, scheduled_for, created_at, completed_at, unit_id, trade_id, assigned_vendor, assigned_tech, conversation_id, vendor:assigned_vendor(id, full_name), tech:assigned_tech(full_name), units(label, properties(name))")
+    .not("status", "in", "(done,cancelled)")
+    .order("urgency").order("created_at");
 
-  const [{ data: messages }, { data: notes }, { data: reads }, { data: jobs }, { data: doing }] =
+  const [{ data: messages }, { data: notes }, { data: reads }, { data: jobs }, { data: doing }, { data: trades }] =
     await Promise.all([
     supabase.from("messages")
       .select("id, direction, body, body_en, lang, status, channel, created_at, media_paths, staff:sent_by(full_name)")
@@ -112,10 +113,12 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     contactId
       ? supabase.from("work_orders")
           .select("id, summary, status, due_at, conversation_id, units(label, properties(name)), contacts:conversation_id(id)")
-          .eq("assigned_vendor", contactId).neq("status", "done")
+          .eq("assigned_vendor", contactId).not("status", "in", "(done,cancelled)")
           .order("due_at", { ascending: true, nullsFirst: false })
       : Promise.resolve({ data: [] as unknown[] }),
+    supabase.from("trades").select("id, label"),
   ]);
+  const kind = new Map((trades ?? []).map((t) => [t.id as string, t.label as string]));
 
   // One signing call for the whole thread rather than one per picture: each is
   // a round trip, and a thread with a dozen photos would otherwise spend a
@@ -144,6 +147,10 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     })),
     jobs: (jobs ?? []).map((j) => ({
       id: j.id, summary: j.summary, status: j.status, dueAt: j.due_at,
+      title: jobTitle(j.summary, j.detail), here: j.conversation_id === id,
+      trade: kind.get(j.trade_id ?? tradeFromText(j.summary, j.detail) ?? "") ?? null,
+      where: placed(j.units),
+      ...stepOf(j),
       // Who is actually doing it, and where to go to read what they said.
       // Without this the plumber's half of the job lived in a thread with no
       // way to reach it from the job.
@@ -157,18 +164,43 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
         { label: string; properties: { name: string } | null } | null;
       return {
         id: j.id as string,
-        summary: j.summary as string,
+        summary: jobTitle(j.summary as string),
         status: j.status as string,
         dueAt: (j.due_at ?? null) as string | null,
         conversationId: (j.conversation_id ?? null) as string | null,
-        where: unit
-          ? [unit.properties?.name, unit.label].filter(Boolean).join(" · ")
-          : null,
+        where: placed(unit),
       };
     }),
     me: staff.id,
     meName: staff.full_name,
   });
+}
+
+/** The home a job is at. A single house is a property and a unit of one name. */
+function placed(units: unknown): string | null {
+  const u = units as { label: string | null; properties: { name: string } | null } | null;
+  return u ? [...new Set([u.properties?.name, u.label].filter(Boolean))].join(" · ") || null : null;
+}
+
+/** Where a job has got to, in the Maintenance screen's own words, so a thread
+ *  and that screen cannot describe one repair two ways. */
+function stepOf(j: {
+  id: string; summary: string; detail: string | null; status: string; urgency: number | null;
+  unit_id: string | null; due_at: string | null; scheduled_for: string | null;
+  created_at: string; completed_at: string | null; conversation_id: string | null;
+  assigned_vendor: string | null; assigned_tech: string | null; vendor: unknown; tech: unknown;
+}) {
+  const step = nextStep({
+    id: j.id, summary: j.summary, detail: j.detail, status: j.status, urgency: j.urgency ?? 3,
+    tradeId: null, unitId: j.unit_id, propertyId: null, marketId: null, where: null,
+    vendorId: j.assigned_vendor, staffId: j.assigned_tech,
+    who: (j.vendor as { full_name: string } | null)?.full_name
+      ?? (j.tech as { full_name: string } | null)?.full_name ?? null,
+    scheduledFor: j.scheduled_for, dueAt: j.due_at, createdAt: j.created_at,
+    completedAt: j.completed_at, assignedAt: null, partsAt: null, tenantToldAt: null,
+    conversationId: j.conversation_id, threadOpen: true,
+  });
+  return { say: step.say, yours: step.tab === "you" };
 }
 
 /** The notes on a conversation, asked for as richly as the database allows.

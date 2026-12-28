@@ -41,6 +41,8 @@ const WHOM = {
 const SIGNED_IN = [
   ["crew", "/clock"], ["crew", "/team"], ["crew", "/settings"],
   ["desk", "/home"], ["desk", "/timesheets"], ["desk", "/jobs"],
+  /* A repair opened, which is where the whole job is run from. */
+  ["desk", "/jobs?job=w4"],
   ["desk", "/leasing"], ["desk", "/properties"], ["desk", "/"],
   ["desk", "/owners"],
   // The investor with two homes, and the one with none. The papers are
@@ -382,8 +384,12 @@ const probeOpen = async (page, at, out) => {
  * it missed it twice over -- it only ever asked for the daytime theme, and it
  * had no contrast check at all. */
 const SCHEMES = ["light", "dark"];
+/* PHONE_CHECK_PART=2/3 looks at every third page from the second, so the
+   whole list can be shared between runs at once. Unset is all of them. */
+const [part, parts] = (process.env.PHONE_CHECK_PART ?? "1/1").split("/").map(Number);
+const mine = (list) => list.filter((_, i) => i % parts === part - 1);
 for (const scheme of SCHEMES) {
-for (const path of PAGES) {
+for (const path of mine(PAGES)) {
   for (const [width, height] of SIZES) {
     const p = await browser.newPage({
       viewport: { width, height },
@@ -446,7 +452,7 @@ for (const path of PAGES) {
   }
 }
 
-for (const [who, path] of stubUp ? SIGNED_IN : []) {
+for (const [who, path] of stubUp ? mine(SIGNED_IN) : []) {
   for (const [width, height] of SIZES) {
     const ctx = await browser.newContext({
       viewport: { width, height }, deviceScaleFactor: 2,

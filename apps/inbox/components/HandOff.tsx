@@ -75,6 +75,12 @@ export default function HandOff(
     // A partial success -- sent but no job, or job but not texted -- is shown
     // rather than swallowed, because the half that failed is the half someone
     // has to do by hand.
+    if (mode === "job" && out.workOrderId) {
+      /* Straight to the ticket. It used to close and say nothing, and the
+         next question was "where did it go". */
+      router.push(`/jobs?job=${out.workOrderId}`);
+      return;
+    }
     if (out.error) { setError(out.error); start(() => (threadChanged(), router.refresh())); return; }
     onClose();
     start(() => (threadChanged(), router.refresh()));
@@ -82,18 +88,18 @@ export default function HandOff(
 
   return (
     <div className="modal" role="dialog" aria-modal="true" aria-label={
-      mode === "forward" ? "Forward this message" : "Open a work order"
+      mode === "forward" ? "Forward this message" : "Create a ticket"
     } onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
-        <h3>{mode === "forward" ? "Forward this message" : "Open a work order"}</h3>
+        <h3>{mode === "forward" ? "Forward this message" : "Create a ticket"}</h3>
         <blockquote className="quoted">{preview}</blockquote>
 
         {error && <p className="err">{error}</p>}
 
-        <label className="fieldlab" htmlFor="ho-who">
-          {mode === "forward" ? "Send it to" : "Give it to"}
-          {mode === "job" && <span className="opt"> — optional</span>}
-        </label>
+        {/* Who goes and when is asked on the ticket itself, which is where
+            this leads. Asking in both places is how the answer got lost. */}
+        {mode === "forward" && <>
+        <label className="fieldlab" htmlFor="ho-who">Send it to</label>
         <input id="ho-who" className="pinsearch" value={to ? to.name : q}
                placeholder="Search staff or trades…"
                onChange={(e) => { setQ(e.target.value); setTo(null); }} />
@@ -114,6 +120,7 @@ export default function HandOff(
             )}
           </div>
         )}
+        </>}
 
         <label className="fieldlab" htmlFor="ho-note">Add a note <span className="opt">— optional</span></label>
         <textarea id="ho-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)}
@@ -129,7 +136,7 @@ export default function HandOff(
           </label>
         )}
 
-        {job && (
+        {mode === "forward" && job && (
           <>
             <label className="fieldlab" htmlFor="ho-due">
               Promised by <span className="opt">— optional</span>
@@ -142,7 +149,7 @@ export default function HandOff(
         <div className="acts">
           <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
           <button className="btn pri" onClick={submit} disabled={busy}>
-            {busy ? "Sending…" : mode === "forward" ? "Forward" : "Open job"}
+            {busy ? (mode === "forward" ? "Sending…" : "Creating…") : mode === "forward" ? "Forward" : "Create and choose who goes"}
           </button>
         </div>
       </div>

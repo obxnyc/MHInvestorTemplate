@@ -29,7 +29,7 @@ type Said = { property: string | null; lot: string | null; address: string | nul
  * paid once and the benefit is permanent.
  */
 export default function PlaceNeeded(
-  { conversationId, hint, contact, onChanged }: {
+  { conversationId, hint, contact, onChanged, folded = false }: {
     conversationId: string;
     /** What the request called the place, where it said anything at all.
      *  A Rent Manager issue says nothing, and that is the case this card
@@ -38,9 +38,13 @@ export default function PlaceNeeded(
     contact: { id: string; name: string | null; phone: string | null;
                email: string | null; party?: string | null } | null;
     onChanged?: () => void;
+    /** One line until it is asked for. Above a conversation the whole card
+     *  leaves no room for the messages it is about. */
+    folded?: boolean;
   },
 ) {
   const router = useRouter();
+  const [shut, setShut] = useState(folded);
   const [suggestions, setSuggestions] = useState<Suggestion[] | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
   const [adding, setAdding] = useState(false);
@@ -99,22 +103,32 @@ export default function PlaceNeeded(
     const out = await res.json().catch(() => ({}));
     /* Nothing is called done until the server says so. */
     if (!res.ok || !out.ok) { setProblem(out.error ?? "That did not work."); return; }
+    onChanged?.();
     router.refresh();
+  }
+
+  if (shut) {
+    return (
+      <section className="unplaced shut" role="alert">
+        <p className="unplaced-head">Which home is this about?</p>
+        <button type="button" className="btn" onClick={() => setShut(false)}>
+          Choose the home
+        </button>
+      </section>
+    );
   }
 
   return (
     <section className="unplaced" role="alert">
-      <p className="unplaced-head">Not filed against a property</p>
+      <p className="unplaced-head">Which home is this about?</p>
       <p className="unplaced-why">
         {hint ? (
           <>This came in for <b>{hint}</b>. That is what Rent Manager calls
             it, and no property here matches.</>
         ) : (
-          <>This request did not say which property it is for — Rent Manager
-            does not pass one on.</>
+          <>This request did not say which home it is for.</>
         )}{" "}
-        Until it is matched, the work order has no address and nobody can be
-        sent to it.
+        Nobody can be sent until we know.
       </p>
 
       {/* WHO IT IS, on the same card and for the same reason. A request
@@ -238,6 +252,9 @@ export default function PlaceNeeded(
       <p className="unplaced-why dim">
         Answered once. Every later request from this address files itself.
       </p>
+      {folded && (
+        <button type="button" className="linkbtn" onClick={() => setShut(true)}>Not now</button>
+      )}
     </section>
   );
 }

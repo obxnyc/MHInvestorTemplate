@@ -2465,3 +2465,44 @@ every other check. `phone-check.mjs` now loads `/buying`, and
 `stub-supabase.mjs` carries four owners and three leads, interleaved so the
 wrong answer is a different answer: an overdue live one, a starred one with
 nothing owed, a settled one a month "overdue", and one nobody has touched.
+
+### One screen runs the repairs, and one repair is one ticket
+
+https://app.larabeehomesllc.com/jobs is the maintenance desk (28 December
+2026): **Needs you**, **Under way**, **Finished**. `lib/desk.ts` decides the
+ONE next step for a repair and which tab it sits in, and the list, the open
+job and the Messages thread all read that one function. Do not write a second
+answer to "what does this need".
+
+116 Tiff Ln was on the books twice: Rent Manager's email opened a ticket, and
+**Create ticket** always opened another. The office typed the vendor in, he
+was not on file, so nobody was saved, the sheet closed, and nothing said so.
+Now a conversation with an open ticket offers **Open ticket**, a vendor can be
+saved with no number (`none:<uuid>` in the phone key), and two tickets for the
+same fault at the same home offer **Combine into one**. Combining cancels the
+second and carries its people, dates and photos across; it never deletes, and
+it never goes by tenant, because one tenant's tickets can be different faults.
+
+**A person presses every text.** Nothing on the desk texts a vendor or a
+tenant by itself. The job is claimed first, and if the text is refused the job
+goes back to how it was and the screen says so.
+
+`work_order_events` (078) is a job's history: readable with the job, written
+only by the server, changed by nobody. Supabase's default grants gave the
+service role UPDATE until the migration revoked it, which only running it
+against a real Postgres with those defaults showed.
+
+**A card above the messages takes the messages' room.** The "which home" card
+squeezed a conversation to twenty pixels and spilled it under the reply box.
+It is one line until pressed.
+
+**One request can hold two repairs.** Michelle Griffin's "Smoke Decter
+,ceiling has wet spots" was one ticket, which can only be given to one person.
+`lib/split.ts` offers the split and a person presses it: each problem becomes
+its own ticket at the same home, with its own trade, urgency and vendor, and
+the tenant's whole words go in every history. The word "and" is not a sign
+("Living room and kitchen floor falling in" is one floor).
+
+**A picture sent to the owner uses invented names.** The stand-in had a real
+tenant's name and no home on the conversation, and the owner read the picture
+as that tenant's record with its address missing. He was right to.

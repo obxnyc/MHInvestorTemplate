@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseServer, requireStaff } from "@/lib/supabase-server";
-import { prettyPhone } from "@/lib/format";
+import { prettyPhone, realPhone } from "@/lib/format";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,9 +34,9 @@ export async function GET() {
   return NextResponse.json({
     vendors: (vendors ?? []).map((v) => ({
       id: v.id,
-      name: v.full_name || prettyPhone(v.phone),
+      name: v.full_name || v.company || prettyPhone(v.phone),
       company: v.company,
-      phone: prettyPhone(v.phone),
+      phone: realPhone(v.phone) ? prettyPhone(v.phone) : "",
       email: v.email,
       notes: v.notes,
       preferred: v.preferred,

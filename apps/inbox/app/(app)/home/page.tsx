@@ -114,7 +114,7 @@ export default async function Home() {
       createdAt: j.created_at,
       conversationId: j.conversation_id ?? null,
       where: unit
-        ? [property, unit.label].filter(Boolean).join(" · ")
+        ? [...new Set([property, unit.label].filter(Boolean))].join(" · ")
         : property,
       // The vendor first: a plumber is who is actually standing in the
       // bathroom, and the member of staff who dispatched him is not.

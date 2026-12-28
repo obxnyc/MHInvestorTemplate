@@ -79,21 +79,23 @@ const rows = [...html.matchAll(
   .map((m) => ({ cls: m[1].trim(), name: m[2].replace(/<[^>]+>/g, "").trim(),
                  when: m[3].replace(/<[^>]+>/g, "").trim() }));
 
-t("three rows are listed", () => rows.length === 3);
-t("the text that arrived just now is FIRST, above the staff thread",
-  () => /642-2995/.test(rows[0]?.name ?? ""));
-t("the staff thread from 20h ago is second, not on top",
-  () => /Alex Prieto/.test(rows[1]?.name ?? ""));
-t("the twenty-day-old conversation is last",
-  () => /Michelle Griffin/.test(rows[2]?.name ?? ""));
+const at = (who) => rows.findIndex((r) => who.test(r.name));
+const [text, repair, staff, old] = [/642-2995/, /Marie Dossantos/, /Alex Prieto/, /Nora Penfield/].map(at);
 
-t("the new text is marked unread", () => /\bunread\b/.test(rows[0]?.cls ?? ""));
-t("the unseen staff thread is marked unread", () => /\bunread\b/.test(rows[1]?.cls ?? ""));
+t("all four rows are listed", () => rows.length === 4 && ![text, repair, staff, old].includes(-1));
+t("the text that arrived just now is FIRST, above the staff thread", () => text === 0);
+/* Between the two conversations either side of it, which is what a merged
+   list does and a stacked one cannot. */
+t("the staff thread from 20h ago sits under the 3h one", () => staff === repair + 1);
+t("the twenty-day-old conversation is last", () => old === rows.length - 1);
+
+t("the new text is marked unread", () => /\bunread\b/.test(rows[text].cls));
+t("the unseen staff thread is marked unread", () => /\bunread\b/.test(rows[staff].cls));
 /* The one that proves the mark is not just "is it old". The newest message on
-   Michelle's thread is one WE sent, so there is nothing there to see -- a
+   Nora's thread is one WE sent, so there is nothing there to see -- a
    queue that lights up for our own replies is a queue nobody believes. */
 t("a thread whose newest message is OURS is not marked unread",
-  () => !/\bunread\b/.test(rows[2]?.cls ?? ""));
+  () => !/\bunread\b/.test(rows[old].cls));
 t("exactly two rows say new", () => (html.match(/>new<\/span>/g) ?? []).length === 2);
 
 for (const l of said) (l.startsWith(" ✗") ? console.error : console.log)(l);

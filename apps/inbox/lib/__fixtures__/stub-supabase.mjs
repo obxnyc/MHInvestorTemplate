@@ -174,6 +174,11 @@ const CALLS = [
         { who: "caller", at: 15, text: "Yeah, there's a soft spot in the bathroom floor by the tub." }] }] }),
 ];
 
+/** A work order with every column the maintenance screen asks for. */
+const WO = (o) => ({ detail: null, trade_id: null, assigned_vendor: null, assigned_tech: null,
+  scheduled_for: null, due_at: null, completed_at: null, cost_cents: null, invoice_ref: null, source_message: null,
+  reported_photos: [], completion_photos: [], completion_waiver: null, ...o });
+
 const TABLES = {
   calls: CALLS,
   phone_people: [
@@ -199,13 +204,57 @@ const TABLES = {
      one nobody has picked up -- because a single state cannot show whether
      the row reports the job's state or just the fact of it. */
   work_orders: [
-    { id: "w1", conversation_id: "cv1", unit_id: "u1", summary: "Pipes overflowing",
-      urgency: 1, status: "new" },
-    { id: "w2", conversation_id: "cv2", unit_id: "u2", summary: "Sink leaking",
-      urgency: 3, status: "in_progress" },
-    { id: "w3", conversation_id: "cv3", unit_id: "u1", summary: "Fridge is going out",
-      urgency: 2, status: "needs_parts" },
+    WO({ id: "w1", conversation_id: "cv1", unit_id: "u1", summary: "Pipes overflowing",
+      urgency: 1, status: "new", created_at: iso(now - 30e3) }),
+    // Somebody was due yesterday and nobody has said how it went.
+    WO({ id: "w2", conversation_id: "cv2", unit_id: "u4", summary: "Sink leaking",
+      urgency: 3, status: "scheduled", assigned_vendor: "vn2", trade_id: "plumbing",
+      scheduled_for: iso(now - 26 * 3600e3), created_at: iso(now - 6 * 24 * 3600e3) }),
+    WO({ id: "w3", conversation_id: "cv3", unit_id: "u1", summary: "Fridge is going out",
+      urgency: 2, status: "needs_parts", assigned_vendor: "vn2",
+      created_at: iso(now - 3 * 24 * 3600e3) }),
+    /* ONE REPAIR WRITTEN DOWN TWICE, as it was on 28 December 2026: the
+       request from the tenant portal, and the ticket somebody then raised
+       from it because nothing said there was one. */
+    WO({ id: "w4", conversation_id: "cv2", unit_id: "u4", urgency: 1, status: "new",
+      summary: "211 Juniper Ct, 211 Juniper Ct \u2014 No Heat Thermostat Isn&#39;t Working \u2014 assigned to <Unassigned>",
+      detail: "96 Tenant Web Access \n The following issue was submitted via TWA:\nIssue Title: No Heat Thermostat Isn&#39;t Working\nDescription: Thermostat unit Stop working, furnace is out.\nAssigned To: <Unassigned>\n\nTenant: Penfield, Nora\nNumber: (910) 555-0114",
+      created_at: iso(now - 26 * 3600e3) }),
+    WO({ id: "w5", conversation_id: "cv2", unit_id: "u4", urgency: 3, status: "new",
+      summary: "96 Tenant Web Access \n The following issue was submitted via TWA:\nIssue Title: No Heat Thermostat Isn&#39;t Working\nDesc",
+      detail: "Dispatched to David and he went Sunday",
+      due_at: iso(now - 25 * 3600e3), created_at: iso(now - 3600e3) }),
+    /* TWO REPAIRS IN ONE REQUEST, as one was on 1 December 2026. */
+    WO({ id: "w10", conversation_id: "cv2", unit_id: "u4", urgency: 2, status: "new",
+      source_message: "m2",
+      summary: "211 Juniper Ct, 211 Juniper Ct \u2014 Smoke Decter ,ceiling has wet spots \u2014 assigned to <Unassigned>",
+      detail: "96 Tenant Web Access \n The following issue was submitted via TWA:\nIssue Title: Smoke Decter ,ceiling has wet spots\nDescription: the smoke decter has stop working they keep going off and the batteries have been changed. also the ceiling above the glass door has what appears to be wet spots \nAssigned To: <Unassigned>\n\nTenant: Penfield, Nora\nNumber: (910) 555-0114",
+      created_at: iso(now - 5 * 24 * 3600e3) }),
+    // Nobody knows which home, which is a different first step.
+    WO({ id: "w6", conversation_id: "cv3", unit_id: null, summary: "Water is coming out green",
+      urgency: 3, status: "new", created_at: iso(now - 9 * 24 * 3600e3) }),
+    WO({ id: "w7", conversation_id: null, unit_id: "u1b", summary: "Gutter hanging off the back",
+      urgency: 4, status: "scheduled", assigned_tech: DESK,
+      scheduled_for: iso(now + 2 * 24 * 3600e3), created_at: iso(now - 2 * 24 * 3600e3) }),
+    WO({ id: "w8", conversation_id: null, unit_id: "u2", summary: "Heat pump not heating",
+      urgency: 2, status: "done", assigned_vendor: "vn1", trade_id: "hvac", cost_cents: 24000,
+      completed_at: iso(now - 40 * 24 * 3600e3), created_at: iso(now - 44 * 24 * 3600e3) }),
+    WO({ id: "w9", conversation_id: null, unit_id: "u1", summary: "Furnace will not light",
+      urgency: 1, status: "done", assigned_vendor: "vn1", trade_id: "hvac", cost_cents: 31500,
+      completed_at: iso(now - 60 * 24 * 3600e3), created_at: iso(now - 61 * 24 * 3600e3) }),
   ],
+  work_order_events: [
+    { id: "we1", work_order_id: "w2", at: iso(now - 5 * 24 * 3600e3), by_staff: DESK,
+      who_name: "Dana Reese", kind: "vendor_texted", body: "Texted Ruth Alder" },
+    { id: "we2", work_order_id: "w3", at: iso(now - 2 * 24 * 3600e3), by_staff: DESK,
+      who_name: "Dana Reese", kind: "parts", body: "Waiting on parts: door seal" },
+  ],
+  trades: [
+    { id: "plumbing", label: "Plumbing", sort: 1 }, { id: "hvac", label: "Heating & air", sort: 2 },
+    { id: "electrical", label: "Electrical", sort: 3 }, { id: "handyman", label: "Handyman", sort: 4 },
+    { id: "appliance", label: "Appliances", sort: 5 }, { id: "roofing", label: "Roofing", sort: 6 },
+  ],
+  vendor_trades: [], vendor_markets: [], markets: [{ id: "mk1", name: "Elizabeth City" }],
   inquiries: [],
 
   /* Nobody has signed: the papers panel has to be right before anyone
@@ -354,13 +403,13 @@ const TABLES = {
       monthly_rent: 875, available_on: null,
       properties: { id: "p2", name: "1140 Northside Road Mobile Home Community",
                     address: "1140 Northside Rd, Elizabeth City NC" } },
-    { id: "u4", label: "211 Roscoe Dr", property_id: "p3",
+    { id: "u4", label: "211 Juniper Ct", property_id: "p3",
       listing: "upcoming", is_vacant: false, bedrooms: 4, bathrooms: 2,
       monthly_rent: 1495, available_on: null,
-      properties: { id: "p3", name: "211 Roscoe Dr",
-                    address: "211 Roscoe Dr, Elizabeth City NC" } },
+      properties: { id: "p3", name: "211 Juniper Ct",
+                    address: "211 Juniper Ct, Elizabeth City NC" } },
     /* A LONG NAME ON AN UPCOMING HOME, and that is the whole reason it is
-       here. "211 Roscoe Dr" is short enough to clear the "Coming up" pill
+       here. "211 Juniper Ct" is short enough to clear the "Coming up" pill
        whether or not room is reserved for it, so with only that card the
        overlap check passes with the fix deleted. The two answers have to
        differ somewhere or the check is not asking the question. */
@@ -436,11 +485,22 @@ const TABLES = {
     { id: "ct3", phone: "email:rm:issue:251", full_name: "Marie Dossantos",
       party: "current_tenant", language: null, unit_id: null, units: null,
       email: null },
-    { id: "ct2", phone: "+19105550114", full_name: "Michelle Griffin",
+    { id: "ct2", phone: "+19105550114", full_name: "Nora Penfield",
       party: "tenant", language: null, unit_id: null, units: null },
+    /* Two people we send work to, of two trades, so "offers the one who does
+       this" and "offers everybody" are different lists. One has a number and
+       one does not, because only the first can be texted. */
+    { id: "vn1", phone: "+12525550161", full_name: "Theo Marsh", party: "vendor",
+      company: "Marsh Heating and Air", language: null, unit_id: null, units: null, email: null,
+      notes: null, preferred: true, insured_until: null, jobs_token: "v".repeat(40),
+      vendor_trades: [{ trade_id: "hvac" }], vendor_markets: [] },
+    { id: "vn2", phone: "none:7c1", full_name: "Ruth Alder", party: "vendor",
+      company: null, language: null, unit_id: null, units: null, email: null,
+      notes: null, preferred: false, insured_until: null, jobs_token: null,
+      vendor_trades: [{ trade_id: "plumbing" }], vendor_markets: [] },
   ],
   conversations: [
-    { id: "cv1", category: "general", source: "sms", status: "open",
+    { id: "cv1", contact_id: "ct1", category: "general", source: "sms", status: "open",
       assigned_to: null, closure_prompts: 0, category_confidence: 0.4,
       last_message_at: iso(now - 30e3),
       last_message_preview: "Hello my pipes are overflowing with water",
@@ -452,20 +512,20 @@ const TABLES = {
          this stub now exists to notice. */
       contacts: { id: "ct1", phone: "+12526422995", full_name: null,
         party: "unknown", language: null, unit_id: null, units: null } },
-    { id: "cv2", category: "maintenance", source: "sms", status: "open",
+    { id: "cv2", contact_id: "ct2", category: "maintenance", source: "sms", status: "open",
       assigned_to: null, closure_prompts: 0, category_confidence: 0.95,
       last_message_at: iso(now - 20 * 24 * 3600e3),
-      last_message_preview: "Hey Michelle, received your maintenance request.",
-      subject: null, units: null, staff: null, team_id: null, unit_id: null, private_to: null,
+      last_message_preview: "Hey Nora, received your maintenance request.",
+      subject: null, units: { id: "u4", label: "211 Juniper Ct", properties: { id: "p3", name: "211 Juniper Ct", color: "#4B7BB5" } }, staff: null, team_id: null, unit_id: "u4", private_to: null,
       /* `place_hint` is DELIBERATELY ABSENT: it arrives with migration 045
          and this fixture is a database where 045 has not been run, which
          is the state the live site is in. A route that names it without a
          way back answers 404 for every conversation, and that is the thing
          this stub now exists to notice. */
-      contacts: { id: "ct2", phone: "+19105550114", full_name: "Michelle Griffin",
+      contacts: { id: "ct2", phone: "+19105550114", full_name: "Nora Penfield",
         party: "tenant", language: null, unit_id: null, units: null,
         email: null } },
-    { id: "cv3", category: "maintenance", source: "email", status: "open",
+    { id: "cv3", contact_id: "ct3", category: "maintenance", source: "email", status: "open",
       assigned_to: null, closure_prompts: 0, category_confidence: 0.9,
       last_message_at: iso(now - 3 * 3600e3),
       last_message_preview: "Fridge is going out",
@@ -486,7 +546,7 @@ const TABLES = {
       body: "My sink is leaking", created_at: iso(now - 21 * 24 * 3600e3),
       body_en: null, lang: null, status: "received", channel: "sms", media_paths: [], sent_by: null, },
   ],
-  /* Michelle's thread, as the timings that tell the two rules apart:
+  /* Nora's thread, as the timings that tell the two rules apart:
        - her message came in      21 days ago
        - somebody read it         21 days ago
        - WE replied               20 days ago  (so last_message_at is ours)
@@ -760,6 +820,7 @@ createServer((req, res) => {
       const made = list.map((row, i) => ({
         id: row.id ?? `${table}-${(TABLES[table] ?? []).length + i + 1}`,
         created_at: new Date().toISOString(),
+        ...(table === "work_order_events" ? { at: new Date().toISOString() } : {}),
         ...row,
       }));
       if (!(table in TABLES)) {
@@ -887,6 +948,20 @@ createServer((req, res) => {
         rows = rows.filter((r) => want.has(String(r[k])));
         continue;
       }
+      /* And its opposite: "not finished" answered with every job is a list of
+         open repairs with the finished ones in it. */
+      const notIn = /^not\.in\.\((.*)\)$/.exec(v);
+      if (notIn) {
+        const shut = new Set(notIn[1].split(",").map((x) => x.trim().replace(/^"|"$/g, "")));
+        rows = rows.filter((r) => !shut.has(String(r[k])));
+        continue;
+      }
+      // An exact name in any case, which is the only way it is asked here.
+      const like = /^ilike\.([^%*]*)$/.exec(v);
+      if (like) {
+        rows = rows.filter((r) => String(r[k] ?? "").toLowerCase() === like[1].toLowerCase());
+        continue;
+      }
       const m = /^eq\.(.*)$/.exec(v);
       if (!m) continue;
       const want = m[1] === "null" ? null : m[1];
@@ -913,6 +988,9 @@ createServer((req, res) => {
       dm_members: { thread: ["thread_id", "dm_threads"] },
       shifts: { properties: ["property_id", "properties"] },
       properties: { owners: ["owner_id", "owners"] },
+      work_orders: { units: ["unit_id", "units"], conversations: ["conversation_id", "conversations"],
+        vendor: ["assigned_vendor", "contacts"], tech: ["assigned_tech", "staff"],
+        staff: ["assigned_tech", "staff"] },
     };
 
     /* THE OTHER DIRECTION. A property carries its lots, and PostgREST

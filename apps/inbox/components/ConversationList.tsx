@@ -2,8 +2,9 @@ import Link from "next/link";
 import { supabaseServer, requireStaff } from "@/lib/supabase-server";
 import { threadLabel, prettyPhone, timeAgo, initials } from "@/lib/format";
 import Avatar from "@/components/Avatar";
-import { CATEGORIES, CAT_TAB, catLabel, propertyOf, type Category } from "@/lib/category";
-import { jobStatus, jobTone, urgencyLabel } from "@/lib/jobs";
+import { CATEGORIES, CAT_TAB, catLabel, placeName, propertyOf, type Category } from "@/lib/category";
+import { plainSubject } from "@/lib/desk";
+import { urgencyLabel } from "@/lib/jobs";
 import Search from "@/components/Search";
 import QueueSelects from "@/components/QueueSelects";
 
@@ -193,7 +194,7 @@ export default async function ConversationList(
   };
 
   const statusTabs: [string, string][] = [
-    ["open", "Open"], ["unread", "Unread"], ["closed", "Closed"], ["all", "All"],
+    ["open", "Open"], ["unread", "Unread"], ["closed", "Closed"],
   ];
 
   // Empty queues still get a tab. "Maintenance 0" is information — it says
@@ -218,24 +219,10 @@ export default async function ConversationList(
           </div>
         </div>
 
-        {/* What it is about, not who it is from. This strip is the differentiator:
-            a maintenance request and a prospective tenant are never in the same
-            pile unless you ask for All. */}
-        <div className="catwrap">
-        <nav className="cattabs" aria-label="Filter by what the conversation is about">
-          {catTabs.map(([k, label, n]) => (
-            <Link key={k} href={keep({ cat: k })}
-                  className={`cattab cat-${k}${cat === k ? " on" : ""}`}
-                  aria-current={cat === k ? "page" : undefined}>
-              <span className="dot" aria-hidden="true" />
-              {label}
-              <span className="n">{n}</span>
-            </Link>
-          ))}
-        </nav>
-        </div>
-
-        <QueueSelects who={who} show={show}
+        {/* Two menus where there were seven chips and two menus. Four rows of
+            controls sat above the first message, and somebody new to it had
+            to read all of them to learn that none needed pressing. */}
+        <QueueSelects cat={cat} who={who} show={show} cats={catTabs}
                       unclaimed={unclaimed ?? 0} closing={closing ?? 0} />
 
         {/* ONE LIST, NEWEST FIRST.
@@ -264,11 +251,11 @@ export default async function ConversationList(
                   <span className="rbody">
                     <span className="rtop">
                       <span className="rname">{t.name}</span>
-                      <span className="badge staffbadge">Staff</span>
-                      {t.unread && <span className="pill warn">new</span>}
+                      {t.unread && <NewDot />}
                       <span className="rtime">{timeAgo(t.at)}</span>
                     </span>
                     <span className="rprev">{t.preview}</span>
+                    <span className="prop">Your team</span>
                   </span>
                 </a>
               </li>
@@ -291,8 +278,7 @@ export default async function ConversationList(
                  to what the thread is about instead, which at least says
                  what is wrong with the house. */
               const name = threadLabel(contact?.full_name, contact?.phone,
-                c.last_message_preview ?? c.subject);
-              const unsure = c.category_confidence !== null && c.category_confidence < 0.75;
+                plainSubject(c.subject ?? c.last_message_preview));
               const ticket = ticketOn.get(String(c.id)) ?? null;
               const prop = propertyOf(c.units as never, contact?.units as never);
               return (
@@ -325,56 +311,38 @@ export default async function ConversationList(
                         ? <span className="who-pip" title={holder.full_name}>
                             {initials(holder.full_name)}
                           </span>
-                        : <span className="open-pip" title="Nobody has picked this up" />}
+                        : null}
                     </span>
                     <span className="rbody">
                       <span className="rtop">
                         <span className="rname">{name}</span>
-                        {/* ONE BADGE, IN THE SLOT THE CATEGORY BADGE HELD.
-                            The first attempt put three things here -- a
-                            TICKET badge, an urgency pill and a status pill
-                            -- into a row that was already full. `.rtop`
-                            wraps, and on the wrapped line the pills
-                            stretched into red blocks half the height of
-                            the row. It looked nothing like the markup
-                            reads, which is why it was rendered and looked
-                            at rather than reasoned about.
-
-                            So: one badge, in the same place, saying the
-                            one thing somebody scans for. Urgency is
-                            carried by the word and by the colour, and the
-                            job's status lives on the Jobs board where
-                            there is room for it. */}
-                        {ticket ? (
-                          <span className={`badge ticket${ticket.urgency === 1 ? " hot"
-                            : ticket.urgency === 2 ? " warm" : ""}`}>
-                            {urgencyLabel(ticket.urgency) ?? "Ticket"}
+                        {/* A BADGE ONLY WHEN IT CHANGES WHAT YOU DO FIRST.
+                            Ticket, category, new, unsure and a closing count
+                            could all stand here at once, on every row, and a
+                            mark on everything marks nothing. What it is about
+                            is a word on the bottom line; the rest are in the
+                            Show menu. */}
+                        {ticket && urgencyLabel(ticket.urgency) && (
+                          <span className={`badge ticket${ticket.urgency === 1 ? " hot" : " warm"}`}>
+                            {urgencyLabel(ticket.urgency)}
                           </span>
-                        ) : (
-                          <span className={`badge cat-${c.category}`}>{catLabel(c.category)}</span>
                         )}
-                      {isUnread(c.id) && <span className="pill warn">new</span>}
-                      {/* Only the people it is private to ever see this row,
-                          so the word is for them: a reminder that the others
-                          in the office cannot. */}
-                      {Boolean((c as { private_to?: string[] | null }).private_to?.length)
-                        && <span className="pill gray">private</span>}
-                        {c.closure_prompts > 0 && (
-                          <span className="pill warn">{c.closure_prompts}&times;</span>
-                        )}
-                        {unsure && <span className="pill gray">unsure</span>}
+                        {isUnread(c.id) && <NewDot />}
+                        {/* Only the people it is private to ever see this row,
+                            so the word is for them: a reminder that the others
+                            in the office cannot. */}
+                        {Boolean((c as { private_to?: string[] | null }).private_to?.length)
+                          && <span className="pill gray">private</span>}
                         <span className="rtime">{timeAgo(c.last_message_at)}</span>
                       </span>
-                      <span className="rprev">{c.last_message_preview ?? c.subject}</span>
-                      {prop && (
-                        <span className="prop" title={prop.exact ? undefined
-                          : `From ${name}'s unit — no unit set on this thread yet`}>
-                          <span className="pdot" style={{ background: prop.color }} />
-                          <span className="pname">
-                            {prop.name}{prop.unit ? ` · ${prop.unit}` : ""}
-                          </span>
+                      <span className="rprev">{preview(c.last_message_preview, c.subject)}</span>
+                      <span className="prop" title={!prop || prop.exact ? undefined
+                        : `From ${name}'s home; none is set on this conversation yet`}>
+                        <span className="pname">
+                          {[ticket && c.category === "maintenance" ? "Repair" : catLabel(c.category),
+                            prop ? placeName(prop) : null].filter(Boolean).join(" · ")}
                         </span>
-                      )}
+                      </span>
                     </span>
                   </Link>
                 </li>
@@ -398,4 +366,18 @@ export default async function ConversationList(
         </ul>
     </div>
   );
+}
+
+/** Unread, as a dot. The word is there for a screen reader. */
+function NewDot() {
+  return <span className="newdot" title="New"><span className="visuallyhidden">new</span></span>;
+}
+
+/** The last thing said. A portal request is an email with a form in it, and
+ *  its first line is the name of the form; the subject says what is wrong. */
+function preview(last: string | null, subject: string | null): string | null {
+  if (last && /Tenant Web Access|submitted via TWA|Issue(?: Title)?:/i.test(last)) {
+    return plainSubject(subject ?? last) ?? null;
+  }
+  return plainSubject(last ?? subject) ?? null;
 }

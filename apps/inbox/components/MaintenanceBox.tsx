@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { timeAgo } from "@/lib/format";
+import { jobTitle } from "@/lib/desk";
 import { jobStatus, jobTone, urgencyLabel, byWorst, type JobRow } from "@/lib/jobs";
 
 /**
@@ -11,9 +12,8 @@ import { jobStatus, jobTone, urgencyLabel, byWorst, type JobRow } from "@/lib/jo
  * three things somebody asks next -- where it is, what is wrong, and what is
  * happening about it -- and puts the worst at the top.
  *
- * Where a job came from a text, the row opens that thread rather than a job
- * record, because the thread is where the tenant's photograph and their words
- * are, and that is what you need before you ring anybody.
+ * A row opens the repair on the Maintenance screen, where the tenant's words,
+ * their photographs and the next step are together.
  */
 export default function MaintenanceBox({ jobs }: { jobs: JobRow[] }) {
   const sorted = [...jobs].sort(byWorst());
@@ -24,9 +24,7 @@ export default function MaintenanceBox({ jobs }: { jobs: JobRow[] }) {
     <section className="dashgroup">
       <h2>
         Maintenance <span className="cnt">{jobs.length}</span>
-        {jobs.length > shown.length && (
-          <Link href="/jobs" className="allof">See all {jobs.length}</Link>
-        )}
+        {jobs.length > 0 && <Link href="/jobs" className="allof">Open maintenance</Link>}
       </h2>
 
       {shown.length === 0 ? (
@@ -46,7 +44,7 @@ export default function MaintenanceBox({ jobs }: { jobs: JobRow[] }) {
                     anything else -- you cannot act on "no hot water" until you
                     know whose. */}
                 <span className="jwhere">{j.where ?? "Address not set"}</span>
-                <span className="jwhat">{j.summary}</span>
+                <span className="jwhat">{jobTitle(j.summary)}</span>
                 <span className="jtags">
                   {/* Who has it, where anybody does. A week-old repair with
                       nobody's name against it is the one worth spotting from
@@ -63,9 +61,7 @@ export default function MaintenanceBox({ jobs }: { jobs: JobRow[] }) {
             );
             return (
               <li key={j.id} className={late || j.urgency === 1 ? "hot" : ""}>
-                {j.conversationId
-                  ? <Link href={`/c/${j.conversationId}`}>{row}</Link>
-                  : <span className="nolink">{row}</span>}
+                <Link href={`/jobs?job=${j.id}`}>{row}</Link>
               </li>
             );
           })}

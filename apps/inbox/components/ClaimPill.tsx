@@ -2,10 +2,17 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { threadChanged } from "@/lib/refresh";
-import { initials } from "@/lib/format";
-/** One tap, in the header, the way a phone app would do it — not a banner
- *  across the conversation. Two people tapping at the same instant resolve to
- *  one winner server-side; the loser is told who beat them. */
+
+/**
+ * Say that this conversation is yours to answer, or stop saying so.
+ *
+ * It was an orange "Take it" in every header, which read as something that
+ * had to be pressed before doing anything else. Nothing needs it: anybody can
+ * answer anything. It is one line in More, for the days two people are on.
+ *
+ * Two people pressing at once resolve to one winner on the server, and the
+ * other is told who.
+ */
 export default function ClaimPill(
   { conversationId, holderName, isMine }:
   { conversationId: string; holderName: string | null; isMine: boolean },
@@ -14,31 +21,21 @@ export default function ClaimPill(
   const [pending, start] = useTransition();
   const [conflict, setConflict] = useState<string | null>(null);
 
-  async function claim() {
+  async function send(method: "POST" | "DELETE") {
     setConflict(null);
-    const res = await fetch(`/api/conversations/${conversationId}/claim`, { method: "POST" });
+    const res = await fetch(`/api/conversations/${conversationId}/claim`, { method });
     if (res.status === 409) setConflict((await res.json()).heldBy);
     start(() => (threadChanged(), router.refresh()));
   }
-  async function release() {
-    await fetch(`/api/conversations/${conversationId}/claim`, { method: "DELETE" });
-    start(() => (threadChanged(), router.refresh()));
-  }
 
-  if (isMine) {
-    return <button className="takepill mine" onClick={release} disabled={pending}>
-      You have it ✓
-    </button>;
-  }
-  if (conflict) {
-    return <button className="takepill other" onClick={claim} disabled={pending}>
-      {conflict} got there first · Take over
-    </button>;
-  }
-  if (holderName) {
-    return <button className="takepill other" onClick={claim} disabled={pending}>
-      {initials(holderName)} has it · Take over
-    </button>;
-  }
-  return <button className="takepill" onClick={claim} disabled={pending}>Take it</button>;
+  const holder = conflict ?? holderName;
+  return isMine ? (
+    <button className="ovitem" onClick={() => void send("DELETE")} disabled={pending}>
+      Stop handling this
+    </button>
+  ) : (
+    <button className="ovitem" onClick={() => void send("POST")} disabled={pending}>
+      {holder ? `Take over from ${holder}` : "I'm handling this"}
+    </button>
+  );
 }

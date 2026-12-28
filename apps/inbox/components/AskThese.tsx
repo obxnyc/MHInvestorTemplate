@@ -28,7 +28,7 @@ export default function AskThese(
     onInsert: (text: string) => void;
   },
 ) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const [drafts, setDrafts] = useState<Suggestion[] | null>(null);
   const [why, setWhy] = useState<{ why: string; detail?: string }>({ why: "ok" });
   const [thinking, setThinking] = useState(false);
@@ -81,7 +81,7 @@ export default function AskThese(
   return (
     <div className={`askthese${open ? "" : " shut"}`}>
       <button className="askhead" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        <span className="asklabel">Worth asking</span>
+        <span className="asklabel">Questions to ask</span>
         <span className="askcount">{left ? `${left} of ${total}` : "all asked"}</span>
         <span className="askgo" aria-hidden="true">{open ? "▾" : "▸"}</span>
       </button>

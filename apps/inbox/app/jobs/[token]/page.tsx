@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { signMedia } from "@/lib/media";
 import { dueState, dueLabel } from "@/lib/dispatch";
+import { jobTitle, jobWords } from "@/lib/desk";
+import JobWhen from "@/components/JobWhen";
 import JobDone from "@/components/JobDone";
 import InvoiceForm, { type PriorInvoice } from "@/components/InvoiceForm";
 import { currentOf, money, type Invoice } from "@/lib/invoices";
@@ -34,9 +36,9 @@ export default async function Jobs({ params }: { params: Promise<{ token: string
 
   const { data: jobs } = await db
     .from("work_orders")
-    .select("id, summary, detail, status, due_at, created_at, reported_photos, completion_photos, units(label, properties(name))")
+    .select("id, summary, detail, status, due_at, scheduled_for, created_at, reported_photos, completion_photos, units(label, properties(name))")
     .eq("assigned_vendor", vendor.id)
-    .neq("status", "done")
+    .not("status", "in", "(done,cancelled)")
     .order("due_at", { ascending: true, nullsFirst: false });
 
   const signed = await signMedia(
@@ -90,17 +92,22 @@ export default async function Jobs({ params }: { params: Promise<{ token: string
           const unit = j.units as unknown as
             { label: string | null; properties: { name: string } | null } | null;
           const where = unit
-            ? [unit.properties?.name, unit.label].filter(Boolean).join(" · ")
+            ? [...new Set([unit.properties?.name, unit.label].filter(Boolean))].join(" · ")
             : null;
-          const state = dueState(j.due_at);
+          const going = (j.scheduled_for ?? null) as string | null;
+          const words = jobWords(j.summary, j.detail);
+          const title = jobTitle(j.summary, j.detail);
+          const state = going ? "none" : dueState(j.due_at);
           return (
             <li key={j.id} className={`job due-${state}`}>
               <div className="jobtop">
                 {where && <span className="jobwhere">{where}</span>}
-                <span className={`duepill due-${state}`}>{dueLabel(j.due_at)}</span>
+                {!going && j.due_at && (
+                  <span className={`duepill due-${state}`}>{dueLabel(j.due_at)}</span>
+                )}
               </div>
-              <p className="jobsum">{j.summary}</p>
-              {j.detail && <p className="jobdetail">{j.detail}</p>}
+              <p className="jobsum">{title}</p>
+              {words && words !== title && <p className="jobdetail">{words}</p>}
 
               {!!(j.reported_photos as string[])?.length && (
                 <div className="jobshots">
@@ -114,6 +121,7 @@ export default async function Jobs({ params }: { params: Promise<{ token: string
                 </div>
               )}
 
+              <JobWhen token={token} jobId={j.id} going={going} />
               <JobDone token={token} jobId={j.id} />
               <InvoiceForm token={token} jobId={j.id} prior={billed.get(j.id) ?? null} />
             </li>

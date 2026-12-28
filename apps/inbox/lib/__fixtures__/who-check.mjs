@@ -136,7 +136,7 @@ t("and it is not behind a menu", () =>
   "a button that has to be found twice is a button nobody finds");
 
 t("forwarding is still reachable", () =>
-  /setSheet\("forward"\)/.test(running(sendTo)));
+  /setSheet\("forward"\)/.test(running(sendTo + readFileSync(join(comp, "ThreadPane.tsx"), "utf8"))));
 
 t("both still act on the same message", () =>
   /messageId=\{messageId\}/.test(running(sendTo)));
@@ -163,7 +163,7 @@ t("the name box stops assuming", () =>
 /* ------------------------------------- and the card knows where it belongs */
 
 t("the card needs a message FROM THEM", () => {
-  const m = /\{!prop && (\w+) \?/.exec(running(pane));
+  const m = /\{!prop && (?:!jobHome && )?(\w+) \?/.exec(running(pane));
   if (!m) return false;
   /* Derived from the code: whatever that variable is called, it has to be
      the one that finds an inbound message. A guard that writes the name in
@@ -175,7 +175,7 @@ t("the card needs a message FROM THEM", () => {
 
 t("a request that DID arrive still gets it", () => {
   /* The gate may not have quietly become "never". */
-  const m = /\{!prop && (\w+) \?/.exec(running(pane));
+  const m = /\{!prop && (?:!jobHome && )?(\w+) \?/.exec(running(pane));
   return m !== null && m[1] !== "false" && /<PlaceNeeded/.test(pane);
 });
 

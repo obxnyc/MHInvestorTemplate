@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { BUCKET } from "@/lib/media";
 import { pushToTeam } from "@/lib/push";
+import { logJob } from "@/lib/job-log";
 
 export const runtime = "nodejs";
 
@@ -97,6 +98,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     return NextResponse.json({ error: "Couldn't close the job. Call the office." }, { status: 500 });
   }
 
+  await logJob(db, job.id, "done",
+    `${vendor.full_name || "The vendor"} marked it finished`
+      + (paths.length ? ` with ${paths.length} photo${paths.length === 1 ? "" : "s"}` : `: ${waiver}`),
+    { name: vendor.full_name });
+
   // The office finds out because the job closed, not because someone happened
   // to check. A repair nobody knows is finished is still an open repair.
   if (job.conversation_id) {
@@ -105,7 +111,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     await pushToTeam(convo?.team_id ?? null, {
       title: `${vendor.full_name || "A vendor"} finished a job`,
       body: job.summary,
-      url: `/c/${job.conversation_id}`,
+      url: `/jobs?job=${job.id}`,
       tag: `done-${job.id}`,
       conversationId: job.conversation_id,
     });
