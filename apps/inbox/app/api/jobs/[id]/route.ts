@@ -83,7 +83,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if (!isDesk(staff.role)) return NextResponse.json({ error: "not allowed" }, { status: 403 });
 
   const { id } = await ctx.params;
-  const { costCents, invoiceRef, tradeId } = await req.json();
+  const { costCents, invoiceRef, tradeId, finding } = await req.json();
 
   const patch: Record<string, unknown> = {};
   if (costCents !== undefined) {
@@ -97,6 +97,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     patch.costed_on = costCents === null ? null : new Date().toISOString().slice(0, 10);
   }
   if (invoiceRef !== undefined) patch.invoice_ref = String(invoiceRef).trim() || null;
+  if (finding !== undefined) patch.finding = String(finding ?? "").trim().slice(0, 1000) || null;
   if (tradeId !== undefined) patch.trade_id = tradeId || null;
   if (!Object.keys(patch).length) return NextResponse.json({ ok: true });
 

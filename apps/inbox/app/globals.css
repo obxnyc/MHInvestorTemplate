@@ -4442,3 +4442,9 @@ button.edrow.dbo:hover{background:var(--sunk)}
   .jpurg{margin-left:2.9rem}
 }
 .openjobs>.oh{margin:0;padding:.5rem 1.1rem 0;font-size:.76rem;font-weight:700;color:var(--muted)}
+.wrongbox{display:block;width:100%;margin:.4rem 0 .5rem;padding:.5rem .65rem;border:1px solid var(--hair);
+  border-radius:10px;background:var(--card);color:var(--ink);font:inherit;font-size:.9rem}
+.jplog .linkbtn+span{display:block}
+/* Two answers to one question, each big enough to press with a thumb. */
+.beenask{display:flex;flex-wrap:wrap;align-items:center;gap:.2rem 1rem}
+.beenask .linkbtn{min-height:2rem}

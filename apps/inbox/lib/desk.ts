@@ -36,6 +36,10 @@ export type DeskJob = {
   assignedAt: string | null;
   /** Last time the job was put on hold for parts. */
   partsAt: string | null;
+  /** The day to ask whoever has it, if nothing has been heard by then. */
+  followUpAt: string | null;
+  /** What they said the trouble was, once somebody has said. */
+  finding: string | null;
   tenantToldAt: string | null;
   conversationId: string | null;
   /** The tenant's thread is still open. */
@@ -155,7 +159,7 @@ export function tradeFromText(summary: string, detail?: string | null): string |
 /* -------------------------------------------------------- what it needs */
 
 export type Need =
-  | "place" | "assign" | "date" | "check" | "parts" | "wrap" | null;
+  | "place" | "assign" | "date" | "check" | "follow" | "parts" | "wrap" | null;
 
 export type Step = {
   tab: "you" | "waiting" | "done";
@@ -209,22 +213,30 @@ export function nextStep(j: DeskJob, now = Date.now()): Step {
   if (!j.vendorId && !j.staffId) {
     return { tab: "you", need: "assign", say: "Choose who goes" };
   }
+  /* A reminder somebody set is kept, whatever else the job is waiting on.
+     Moving the job along clears it. */
+  if (j.followUpAt && Date.parse(j.followUpAt) <= now) {
+    return { tab: "you", need: "follow", say: `Follow up with ${who}` };
+  }
+  const ask = j.followUpAt ? `. Follow up ${day(j.followUpAt)}` : "";
   if (j.status === "needs_parts") {
     const since = j.partsAt ? Date.parse(j.partsAt) : null;
-    return since !== null && now - since > 5 * DAY
+    return since !== null && now - since > 5 * DAY && !j.followUpAt
       ? { tab: "you", need: "parts", say: "Check on the parts" }
-      : { tab: "waiting", need: null, say: "Waiting on parts" };
+      : { tab: "waiting", need: null, say: `Waiting on parts${ask}` };
   }
 
   const at = visitAt(j);
+  const back = j.status === "in_progress" ? " back" : "";
   if (at) {
     return missed(j, now)
-      ? { tab: "you", need: "check", say: `${who} was due ${day(at)}. Is it done?` }
-      : { tab: "waiting", need: null, say: `${who} is going ${day(at)}` };
+      ? { tab: "you", need: "check", say: `${who} was due${back} ${day(at)}. Is it done?` }
+      : { tab: "waiting", need: null, say: `${who} is going${back} ${day(at)}` };
   }
   if (j.status === "in_progress") {
-    return { tab: "waiting", need: null, say: `${who} is working on it` };
+    return { tab: "waiting", need: null, say: `${who} has been, not finished yet${ask}` };
   }
+  if (j.followUpAt) return { tab: "waiting", need: null, say: `Waiting on ${who}${ask}` };
   /* No date. An emergency is chased the same day; anything else gets one. */
   const given = Date.parse(j.assignedAt ?? j.createdAt);
   const patience = urgencyOf(j) === 1 ? 2 * 3600e3 : DAY;
@@ -333,6 +345,11 @@ export function tenantDraft(
   }
   if (j.status === "needs_parts") {
     return `${hi} We are waiting on a part for your repair ${about}. We will text you when it is in.`;
+  }
+  if (j.status === "in_progress") {
+    return `${hi} Someone has been out about ${about} and it is not finished yet. ${j.scheduledFor
+      ? `They are coming back on ${visit(j.scheduledFor)}. Reply here if that does not work for you.`
+      : "We will text you when we know the day they are coming back."}`;
   }
   if (j.scheduledFor) {
     return `${hi} Someone is coming about ${about} on ${visit(j.scheduledFor)}. Reply here if that does not work for you.`;

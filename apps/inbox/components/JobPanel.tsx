@@ -23,7 +23,7 @@ type Detail = {
 };
 
 /** What the box at the top is asking for. */
-type Mode = Exclude<Need, null | "check" | "wrap"> | "done" | "tenant" | "cancel" | "ask" | "split" | "rest";
+type Mode = Exclude<Need, null | "check" | "follow" | "wrap"> | "done" | "been" | "later" | "tenant" | "cancel" | "ask" | "split" | "rest";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", {
   timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric",
@@ -33,7 +33,7 @@ const first = (n: string | null | undefined) =>
   ((n ?? "").includes(",") ? n!.split(",")[1]! : n ?? "").trim().split(/\s+/)[0] || "the tenant";
 
 const start = (step: Step): Mode =>
-  step.need === "check" ? "ask" : step.need === "wrap" ? "tenant" : step.need ?? "rest";
+  step.need === "check" || step.need === "follow" ? "ask" : step.need === "wrap" ? "tenant" : step.need ?? "rest";
 
 /**
  * One repair, opened.
@@ -55,6 +55,8 @@ export default function JobPanel(
   const [said, setSaid] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** What was already picked when "been out" was pressed, so it is not asked twice. */
+  const [been, setBeen] = useState<Went | null>(null);
 
   const look = useCallback(async () => {
     const res = await fetch(`/api/jobs/${job.id}`, { cache: "no-store" }).catch(() => null);
@@ -67,7 +69,7 @@ export default function JobPanel(
   /* The job moved while it was open -- the vendor gave a date, somebody else
      finished it. The box follows, and a half-written message is left alone
      when nothing that decides the box has changed. */
-  const at = `${job.status}|${step.need}|${job.unitId}`;
+  const at = `${job.status}|${step.need}|${job.unitId}|${job.followUpAt}`;
   const was = useRef(at);
   const own = useRef(false);
   useEffect(() => {
@@ -125,6 +127,8 @@ export default function JobPanel(
     ask: step.say,
     parts: job.status === "needs_parts" ? "Has the part come in?" : "What are you waiting for?",
     done: "Mark it finished",
+    been: "Been out, not finished yet",
+    later: `Remind me to follow up with ${who}`,
     tenant: `Let ${first(job.tenant?.name)} know`,
     cancel: "Not needed any more?",
     split: "Split into separate jobs",
@@ -134,7 +138,7 @@ export default function JobPanel(
   const stages: [string, boolean][] = [
     ["Reported", true],
     ["Someone going", Boolean(job.vendorId || job.staffId)],
-    ["Visit set", Boolean(visitAt(job)) || job.status === "done"],
+    ["Visit set", Boolean(visitAt(job)) || job.status === "in_progress" || job.status === "done"],
     ["Fixed", job.status === "done"],
   ];
 
@@ -249,9 +253,10 @@ export default function JobPanel(
         ) : <PickHome busy={busy} onPick={(unitId) => void act({ action: "place", unitId })} />)}
 
         {mode === "assign" && (
-          <Assign job={job} desk={desk} busy={busy} reload={reload}
+          <Assign key={visitAt(job) ?? ""} job={job} desk={desk} busy={busy} reload={reload}
                   onGo={(b) => void act({ action: "assign", ...b }, tell)}
-                  onDone={() => setMode("done")} />
+                  onDone={(w) => { setBeen(w); setMode("done"); }}
+                  onBeen={(w) => { setBeen(w); setMode("been"); }} />
         )}
 
         {mode === "date" && (
@@ -259,10 +264,30 @@ export default function JobPanel(
                    onSave={(iso) => void act({ action: "schedule", when: iso }, tell)} />
         )}
 
+        {mode === "ask" && step.need === "follow" && (() => {
+          const v = desk.vendors.find((x) => x.id === job.vendorId);
+          return v ? (
+            <p className="stepwhy">
+              {v.phone ? <>Call {v.name} on <a href={`tel:${v.phone.replace(/[^\d+]/g, "")}`}>{v.phone}</a>. </> : null}
+              Is it done?
+            </p>
+          ) : <p className="stepwhy">Is it done?</p>;
+        })()}
         {mode === "ask" && (
           <div className="stepacts">
             <button type="button" className="btn pri" onClick={() => setMode("done")}>Yes, it&rsquo;s fixed</button>
-            <button type="button" className="btn" onClick={() => setMode("date")}>No, set a new day</button>
+            {step.need === "follow" ? (
+              <button type="button" className="btn" onClick={() => setMode("later")}>
+                Not yet, remind me again
+              </button>
+            ) : (
+              <button type="button" className="btn" onClick={() => { setBeen(null); setMode("been"); }}>
+                Been out, not finished
+              </button>
+            )}
+            <button type="button" className="btn" onClick={() => setMode("date")}>
+              {step.need === "follow" ? "They gave me a day" : "Didn\u2019t go, set a new day"}
+            </button>
             <button type="button" className="btn" onClick={() => setMode("parts")}>Waiting on a part</button>
           </div>
         )}
@@ -280,8 +305,18 @@ export default function JobPanel(
                     onSave={(note) => void act({ action: "parts", note }, tell)} />
         ))}
 
+        {mode === "been" && (
+          <Been job={job} desk={desk} busy={busy} reload={reload} from={been}
+                onSave={(b) => void act({ action: "been", ...b }, tell)} />
+        )}
+
+        {mode === "later" && (
+          <Later busy={busy} urgent={level === 1}
+                 onSave={(b) => void act({ action: "follow", ...b }, "rest")} />
+        )}
+
         {mode === "done" && (
-          <Finish job={job} desk={desk} busy={busy} reload={reload} proof={detail?.after.length ?? job.proof}
+          <Finish job={job} from={been} desk={desk} busy={busy} reload={reload} proof={detail?.after.length ?? job.proof}
                   onPhotos={async (files) => {
                     const err = await attach(job.id, files, true);
                     if (err) setProblem(err); else setProblem(null);
@@ -337,12 +372,20 @@ export default function JobPanel(
             </button>
           )}
           {!shut && job.who && mode !== "done" && mode !== "ask" && (
-            <button type="button" className="linkbtn" onClick={() => setMode("done")}>It&rsquo;s finished</button>
+            <button type="button" className="linkbtn" onClick={() => { setBeen(null); setMode("done"); }}>It&rsquo;s finished</button>
+          )}
+          {!shut && job.who && mode !== "been" && mode !== "ask" && (
+            <button type="button" className="linkbtn" onClick={() => { setBeen(null); setMode("been"); }}>
+              Been out, not finished
+            </button>
           )}
           {!shut && job.who && mode !== "date" && mode !== "ask" && (
             <button type="button" className="linkbtn" onClick={() => setMode("date")}>
               {job.scheduledFor ? "Change the day" : "Set the day"}
             </button>
+          )}
+          {!shut && job.who && mode !== "later" && mode !== "ask" && (
+            <button type="button" className="linkbtn" onClick={() => setMode("later")}>Remind me to follow up</button>
           )}
           {!shut && job.who && mode !== "parts" && mode !== "ask" && job.status !== "needs_parts" && (
             <button type="button" className="linkbtn" onClick={() => setMode("parts")}>Waiting on a part</button>
@@ -413,7 +456,9 @@ export default function JobPanel(
         </section>
       )}
 
-      <Costs job={job} desk={desk} reload={reload} />
+      <Costs key={job.status} job={job} desk={desk} reload={reload} />
+
+      <Before job={job} desk={desk} onOpen={onOpen} />
 
       <section className="jpsec">
         <h3>What has happened</h3>
@@ -437,10 +482,14 @@ export default function JobPanel(
 
 /* ------------------------------------------------------------- the steps */
 
+/** Who went and when, carried from the first question to the next. */
+type Went = { to: string; day: string; tradeId: string };
+
 function Assign(
-  { job, desk, busy, reload, onGo, onDone }: {
+  { job, desk, busy, reload, onGo, onDone, onBeen }: {
     job: DeskRow; desk: Desk; busy: boolean; reload: () => Promise<void>;
-    onGo: (b: Record<string, unknown>) => void; onDone: () => void;
+    onGo: (b: Record<string, unknown>) => void;
+    onDone: (w: Went) => void; onBeen: (w: Went) => void;
   },
 ) {
   const [tradeId, setTrade] = useState(job.tradeId ?? tradeFromText(job.summary, job.detail) ?? "");
@@ -449,8 +498,13 @@ function Assign(
   /* The best match is chosen already, so the usual case is one press. */
   const [to, setTo] = useState(offers[0] ? `contact:${offers[0].vendor.id}` : "");
   const [draft, setDraft] = useState(() => vendorDraft(job, job.tenant));
-  const [day, setDay] = useState("");
+  const today = dayOf(Date.now());
+  /* A day already on the ticket that has gone by is the day somebody went. */
+  const old = job.who ? null : visitAt(job);
+  const [day, setDay] = useState(old && dayOf(old) < today ? dayOf(old) : "");
   const [time, setTime] = useState("09:00");
+  const past = day !== "" && day < today;
+  const went = { to, day, tradeId };
 
   const [kind, id] = to.split(":");
   const vendor = kind === "contact" ? desk.vendors.find((v) => v.id === id) : undefined;
@@ -479,7 +533,8 @@ function Assign(
         <>
           <p className="steplab">Day of the visit <span className="opt">(leave blank if you don&rsquo;t know yet)</span></p>
           <DayTime day={day} time={time} onDay={setDay} onTime={setTime} />
-          {vendor?.canText && (
+          {past && <p className="steplab">That day has passed. How did it go?</p>}
+          {!past && vendor?.canText && (
             <label className="steplab">The text to {person}
               <textarea rows={5} value={draft} onChange={(e) => setDraft(e.target.value)} />
               <span className="stepwhy">
@@ -489,7 +544,14 @@ function Assign(
             </label>
           )}
           <div className="stepacts">
-            {vendor?.canText ? (
+            {past ? (
+              <>
+                <button type="button" className="btn pri" onClick={() => onBeen(went)}>
+                  Been out, not finished
+                </button>
+                <button type="button" className="btn" onClick={() => onDone(went)}>It&rsquo;s fixed</button>
+              </>
+            ) : vendor?.canText ? (
               <>
                 <button type="button" className="btn pri" disabled={busy} onClick={() => go("text")}>
                   {busy ? "Sending…" : `Text ${person}`}
@@ -500,23 +562,26 @@ function Assign(
               </>
             ) : (
               <button type="button" className="btn pri" disabled={busy} onClick={() => go("told")}>
-                {busy ? "Saving…" : `Give it to ${person}`}
+                {busy ? "Saving…" : kind === "staff" ? `Give it to ${person}` : `I already told ${person}`}
               </button>
             )}
           </div>
-          {vendor && !vendor.canText && (
+          {!past && vendor && !vendor.canText && (
             <p className="stepwhy">
-              There is no mobile number for {person}, so call them yourself. Add the number
+              There is no mobile number for {person}, so call them first, then press this. No text is sent. Add the number
               on <Link href="/people?tab=vendors">the vendor list</Link> and you can text them from here.
             </p>
           )}
-          {kind === "staff" && <p className="stepwhy">{person} gets a notification in the app.</p>}
+          {!past && kind === "staff" && <p className="stepwhy">{person} gets a notification in the app.</p>}
         </>
       )}
-      <p className="stepwhy">
-        Has someone been already?{" "}
-        <button type="button" className="linkbtn" onClick={onDone}>Mark it finished</button>
-      </p>
+      {!past && (
+        <p className="stepwhy beenask">
+          Has someone been already?{" "}
+          <button type="button" className="linkbtn" onClick={() => onBeen(went)}>Yes, but it&rsquo;s not finished</button>
+          <button type="button" className="linkbtn" onClick={() => onDone(went)}>Yes, and it&rsquo;s fixed</button>
+        </p>
+      )}
     </>
   );
 }
@@ -539,20 +604,117 @@ function SetDate(
   );
 }
 
+/** Been out, not finished: who, what day, and the day they go back if known. */
+function Been(
+  { job, desk, busy, reload, from, onSave }: {
+    job: DeskRow; desk: Desk; busy: boolean; reload: () => Promise<void>; from: Went | null;
+    onSave: (b: Record<string, unknown>) => void;
+  },
+) {
+  const tradeId = from?.tradeId || job.tradeId || tradeFromText(job.summary, job.detail) || "";
+  const offers = offersFor(tradeId || null, job, desk.vendors, desk.jobs);
+  const today = dayOf(Date.now());
+  const was = visitAt(job);
+  const [to, setTo] = useState(from?.to || (offers[0] ? `contact:${offers[0].vendor.id}` : ""));
+  const [day, setDay] = useState(from?.day && from.day <= today ? from.day
+    : was && dayOf(was) < today ? dayOf(was) : today);
+  const [back, setBack] = useState("");
+  const [time, setTime] = useState("09:00");
+  const [note, setNote] = useState("");
+  const [ask, setAsk] = useState(askOn(urgencyOf(job) === 1));
+  const [kind, id] = to.split(":");
+  const name = job.who ?? desk.vendors.find((v) => v.id === id)?.name
+    ?? desk.staff.find((s) => s.id === id)?.name ?? "them";
+  const again = toInstant(back, time);
+  const tooEarly = again !== null && Date.parse(again) < Date.now();
+
+  return (
+    <>
+      {!job.who && (
+        <>
+          <p className="steplab">Who went?</p>
+          <PersonPick offers={offers} vendors={desk.vendors} staff={desk.staff} trades={desk.trades}
+                      tradeId={tradeId} value={to} onChange={setTo} onAdded={reload} />
+        </>
+      )}
+      <label className="steplab">What day did they go?
+        <input type="date" value={day} max={today} onChange={(e) => setDay(e.target.value)} />
+      </label>
+      <p className="steplab">When are they going back? <span className="opt">(leave blank if you don&rsquo;t know yet)</span></p>
+      <DayTime day={back} time={time} onDay={setBack} onTime={setTime} />
+      {tooEarly && <p className="err">Pick a day and time that is still to come.</p>}
+      {!back && (
+        <label className="steplab">If you hear nothing, follow up with {name} on
+          <input type="date" value={ask} min={dayOf(Date.now() + 864e5)} onChange={(e) => setAsk(e.target.value)} />
+          <span className="stepwhy">The job comes back to Needs you that morning.</span>
+        </label>
+      )}
+      <label className="steplab">Anything to remember? <span className="opt">(optional)</span>
+        <input value={note} onChange={(e) => setNote(e.target.value)} />
+      </label>
+      <div className="stepacts">
+        <button type="button" className="btn pri"
+                disabled={busy || !day || day > today || tooEarly || (!back && ask <= today) || (!job.who && !id)}
+                onClick={() => onSave({
+                  went: toInstant(day, "00:00"), back: again, note: note.trim(),
+                  followUp: back ? null : toInstant(ask, "08:00"),
+                  ...(!job.who ? { toKind: kind, toId: id, tradeId } : {}),
+                })}>
+          {busy ? "Saving…" : "Save as under way"}
+        </button>
+      </div>
+      <p className="stepwhy">
+        Nobody is texted. What was wrong and what it cost can wait until it is finished.
+      </p>
+    </>
+  );
+}
+
+/** The day to ask, offered before anybody picks one: tomorrow for an
+ *  emergency, three days for anything else. */
+const askOn = (urgent: boolean) => dayOf(Date.now() + (urgent ? 1 : 3) * 864e5);
+
+function Later(
+  { busy, urgent, onSave }: { busy: boolean; urgent: boolean; onSave: (b: Record<string, unknown>) => void },
+) {
+  const [on, setOn] = useState(askOn(urgent));
+  const [note, setNote] = useState("");
+  return (
+    <>
+      <label className="steplab">What day?
+        <input type="date" value={on} min={dayOf(Date.now() + 864e5)} onChange={(e) => setOn(e.target.value)} />
+      </label>
+      <label className="steplab">What did they say? <span className="opt">(optional)</span>
+        <input value={note} onChange={(e) => setNote(e.target.value)} />
+      </label>
+      <div className="stepacts">
+        <button type="button" className="btn pri" disabled={busy || on <= dayOf(Date.now())}
+                onClick={() => onSave({ on: toInstant(on, "08:00"), note: note.trim() })}>
+          {busy ? "Saving…" : "Remind me"}
+        </button>
+      </div>
+      <p className="stepwhy">The job comes back to Needs you that morning. Nobody is texted.</p>
+    </>
+  );
+}
+
 function Finish(
-  { job, desk, busy, proof, reload, onPhotos, onDone }: {
-    job: DeskRow; desk: Desk; busy: boolean; proof: number; reload: () => Promise<void>;
+  { job, desk, busy, proof, reload, from, onPhotos, onDone }: {
+    from: Went | null; job: DeskRow; desk: Desk; busy: boolean; proof: number; reload: () => Promise<void>;
     onPhotos: (f: File[]) => Promise<void>;
     onDone: (b: Record<string, unknown>) => void;
   },
 ) {
-  const tradeId = job.tradeId ?? tradeFromText(job.summary, job.detail) ?? "";
+  const tradeId = from?.tradeId || job.tradeId || tradeFromText(job.summary, job.detail) || "";
   const offers = offersFor(tradeId || null, job, desk.vendors, desk.jobs);
-  const [to, setTo] = useState(offers[0] ? `contact:${offers[0].vendor.id}` : "");
+  const [to, setTo] = useState(from?.to || (offers[0] ? `contact:${offers[0].vendor.id}` : ""));
   const today = dayOf(Date.now());
   const was = visitAt(job);
-  const [day, setDay] = useState(was && dayOf(was) < today ? dayOf(was) : today);
+  const [day, setDay] = useState(from?.day && from.day <= today ? from.day
+    : was && dayOf(was) < today ? dayOf(was) : today);
   const [how, setHow] = useState("");
+  const [finding, setFinding] = useState(job.finding ?? "");
+  const [cost, setCost] = useState(job.costCents ? String(job.costCents / 100) : "");
 
   const [kind, id] = to.split(":");
   const name = job.who ?? desk.vendors.find((v) => v.id === id)?.name
@@ -586,11 +748,17 @@ function Finish(
                 placeholder="Or say it in your own words" onChange={(e) => setHow(e.target.value)} />
       <AddFiles label={proof ? `${proof} finished photo${proof === 1 ? "" : "s"} added. Add more` : "Or add a photo of the finished work"}
                 onFiles={onPhotos} />
+      <label className="steplab">What was wrong? <span className="opt">(optional)</span>
+        <input value={finding} placeholder="Bad thermostat, replaced it" onChange={(e) => setFinding(e.target.value)} />
+      </label>
+      <label className="steplab">What did it cost? <span className="opt">(leave blank if you don&rsquo;t know yet)</span>
+        <input inputMode="decimal" value={cost} placeholder="$" onChange={(e) => setCost(e.target.value)} />
+      </label>
       <div className="stepacts">
         <button type="button" className="btn pri"
                 disabled={busy || !day || (how.trim().length < 10 && !proof)}
                 onClick={() => onDone({
-                  note: how.trim(),
+                  note: how.trim(), finding: finding.trim(), costCents: parseMoney(cost),
                   // Today is "now"; an earlier day is its afternoon.
                   when: day === today ? null : toInstant(day, "17:00"),
                   ...(!job.who && id ? { toKind: kind, toId: id, tradeId } : {}),
@@ -749,9 +917,36 @@ function NoteBox({ onSave }: { onSave: (note: string) => Promise<boolean> }) {
 
 /** What it cost, beside what that kind of work has cost before. Saved on
  *  leaving a box: it is filled in while holding a stack of invoices. */
+/** What has been fixed at this home before, who did it and what it cost. */
+function Before({ job, desk, onOpen }: { job: DeskRow; desk: Desk; onOpen: (id: string) => void }) {
+  const past = job.unitId ? desk.jobs
+    .filter((j) => j.unitId === job.unitId && j.id !== job.id && j.status === "done")
+    .sort((a, b) => Date.parse(b.completedAt ?? b.createdAt) - Date.parse(a.completedAt ?? a.createdAt)) : [];
+  if (!past.length) return null;
+  return (
+    <section className="jpsec">
+      <h3>Earlier repairs at this home</h3>
+      <ul className="jplog">
+        {past.slice(0, 8).map((j) => (
+          <li key={j.id}>
+            <button type="button" className="linkbtn" onClick={() => onOpen(j.id)}>{jobTitle(j.summary, j.detail)}</button>
+            {j.finding && <span>{j.finding}</span>}
+            <small>
+              {[new Date(j.completedAt ?? j.createdAt).toLocaleDateString("en-US", {
+                timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" }),
+                j.who, j.costCents ? money(j.costCents) : null].filter(Boolean).join(" · ")}
+            </small>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Costs({ job, desk, reload }: { job: DeskRow; desk: Desk; reload: () => Promise<void> }) {
   const [cost, setCost] = useState(job.costCents ? String(job.costCents / 100) : "");
   const [ref, setRef] = useState(job.invoiceRef ?? "");
+  const [finding, setFinding] = useState(job.finding ?? "");
   const [state, setState] = useState<"" | "Saving…" | "Saved" | "Didn't save">("");
 
   async function save(patch: Record<string, unknown>) {
@@ -771,7 +966,13 @@ function Costs({ job, desk, reload }: { job: DeskRow; desk: Desk; reload: () => 
 
   return (
     <section className="jpsec">
-      <h3>Cost</h3>
+      <h3>What was wrong, and the cost</h3>
+      {job.status !== "done" && !job.finding && !job.costCents && (
+        <p className="jpsmall">Not known yet. Fill these in whenever you hear.</p>
+      )}
+      <input className="wrongbox" value={finding} placeholder="What was wrong" aria-label="What was wrong"
+             disabled={!desk.canEdit} onChange={(e) => setFinding(e.target.value)}
+             onBlur={() => { if (finding.trim() !== (job.finding ?? "")) void save({ finding }); }} />
       <div className="jpcost">
         <select value={job.tradeId ?? ""} aria-label="Kind of work" disabled={!desk.canEdit}
                 onChange={(e) => void save({ tradeId: e.target.value })}>

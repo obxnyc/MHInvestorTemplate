@@ -81,7 +81,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
 
   const jobsQuery = supabase
     .from("work_orders")
-    .select("id, summary, detail, status, urgency, due_at, scheduled_for, created_at, completed_at, unit_id, trade_id, assigned_vendor, assigned_tech, conversation_id, vendor:assigned_vendor(id, full_name), tech:assigned_tech(full_name), units(label, properties(name))")
+    .select("id, summary, detail, status, urgency, due_at, follow_up_at, scheduled_for, created_at, completed_at, unit_id, trade_id, assigned_vendor, assigned_tech, conversation_id, vendor:assigned_vendor(id, full_name), tech:assigned_tech(full_name), units(label, properties(name))")
     .not("status", "in", "(done,cancelled)")
     .order("urgency").order("created_at");
 
@@ -186,7 +186,7 @@ function placed(units: unknown): string | null {
  *  and that screen cannot describe one repair two ways. */
 function stepOf(j: {
   id: string; summary: string; detail: string | null; status: string; urgency: number | null;
-  unit_id: string | null; due_at: string | null; scheduled_for: string | null;
+  unit_id: string | null; due_at: string | null; follow_up_at: string | null; scheduled_for: string | null;
   created_at: string; completed_at: string | null; conversation_id: string | null;
   assigned_vendor: string | null; assigned_tech: string | null; vendor: unknown; tech: unknown;
 }) {
@@ -197,7 +197,7 @@ function stepOf(j: {
     who: (j.vendor as { full_name: string } | null)?.full_name
       ?? (j.tech as { full_name: string } | null)?.full_name ?? null,
     scheduledFor: j.scheduled_for, dueAt: j.due_at, createdAt: j.created_at,
-    completedAt: j.completed_at, assignedAt: null, partsAt: null, tenantToldAt: null,
+    completedAt: j.completed_at, assignedAt: null, partsAt: null, followUpAt: j.follow_up_at, finding: null, tenantToldAt: null,
     conversationId: j.conversation_id, threadOpen: true,
   });
   return { say: step.say, yours: step.tab === "you" };

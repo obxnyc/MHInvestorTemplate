@@ -18,7 +18,7 @@ export type DeskRow = DeskJob & {
   evidence: number; proof: number;
 };
 
-const JOB = "id, summary, detail, status, urgency, trade_id, unit_id, assigned_vendor, assigned_tech, scheduled_for, due_at, created_at, completed_at, conversation_id, source_message, cost_cents, invoice_ref, reported_photos, completion_photos, units(label, property_id, properties(name, market_id)), vendor:assigned_vendor(full_name, company), tech:assigned_tech(full_name), conversations(status, place_hint, contacts(id, full_name, phone, email))";
+const JOB = "id, summary, detail, status, urgency, trade_id, unit_id, assigned_vendor, assigned_tech, scheduled_for, due_at, created_at, completed_at, conversation_id, source_message, cost_cents, invoice_ref, follow_up_at, finding, reported_photos, completion_photos, units(label, property_id, properties(name, market_id)), vendor:assigned_vendor(full_name, company), tech:assigned_tech(full_name), conversations(status, place_hint, contacts(id, full_name, phone, email))";
 
 /**
  * Everything the maintenance screen draws, in one answer.
@@ -95,6 +95,7 @@ export async function GET() {
       createdAt: r.created_at, completedAt: r.completed_at,
       assignedAt: when(r.id, "assigned", "vendor_texted", "vendor_told"),
       partsAt: when(r.id, "parts"),
+      followUpAt: r.follow_up_at, finding: r.finding,
       tenantToldAt: when(r.id, "tenant_told", "wrapped"),
       conversationId: r.conversation_id,
       threadOpen: Boolean(convo) && convo!.status !== "closed",
