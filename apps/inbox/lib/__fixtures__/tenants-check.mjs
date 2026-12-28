@@ -23,9 +23,11 @@ const here = dirname(fileURLToPath(import.meta.url));
 const lib = join(here, "..");
 const raw = readFileSync(join(lib, "rm-tenants.ts"), "utf8");
 writeFileSync(join(here, "rm-tenants.gen.mjs"), ts.transpileModule(
-  raw.replace(/^import\b[\s\S]*?from\s*"[^"]*";/gm, ""),
+  raw.replace(/^import\b[\s\S]*?from\s*"[^"]*";/gm, "")
+    + "\nconst toE164 = (s) => { const d = s.replace(/\\D/g, \"\"); return d.length === 10 ? `+1${d}` : `+${d}`; };"
+    + "\nconst isValidPhone = (s) => /^\\+1\\d{10}$/.test(s);",
   { compilerOptions: { target: 99, module: 99 } }).outputText);
-const { unitByTenant, tenantPlaceholder } =
+const { unitByTenant, tenantPlaceholder, bestPhone, samePerson } =
   await import(join(here, "rm-tenants.gen.mjs"));
 
 const checks = [];
@@ -140,6 +142,28 @@ t("somebody already here under their own number is joined, not duplicated",
   "a tenant who texts the mainline is already a contact, and "
   + "`contacts.phone` is unique -- inserting is refused and the roster "
   + "silently skips the people you talk to most");
+
+/* ------------------------------------------------- the number to text
+ * Several numbers, in an order where "the first one" and "the right one"
+ * are different answers. */
+const NUMS = [
+  { PhoneNumber: "252-555-0100", PhoneNumberType: { Name: "Fax" }, IsPrimary: true },
+  { PhoneNumber: "252-555-0101", PhoneNumberType: { Name: "Home" }, IsPrimary: true },
+  { PhoneNumber: "252-555-0102", PhoneNumberType: { Name: "Cell" } },
+];
+t("a mobile is chosen over the primary home line",
+  () => bestPhone(NUMS) === "+12525550102", "a landline never gets the text");
+t("a fax is never the number", () => bestPhone([NUMS[0]]) === null);
+t("a number that is not a number is passed over",
+  () => bestPhone([{ PhoneNumber: "n/a" }, { PhoneNumber: "252-555-0103" }]) === "+12525550103");
+t("the same person under two spellings is the same person",
+  () => samePerson("Mike Rivera", "Michael Rivera") && !samePerson("Rosa Rivera", "Michael Rivera")
+    && !samePerson("Rivera", "Michael Rivera"),
+  "a husband and wife share a phone; joining them puts one's texts under the other's lease");
+t("a number somebody texts from is never written over",
+  () => /if \(realPhone && isStandIn\(mine\.phone\)\)/.test(body)
+    && (body.match(/patch\.phone = /g) ?? []).length === 1,
+  "their next message would arrive from a number nobody here knows");
 
 /* ------------------------ the two places it has to actually show up
  *

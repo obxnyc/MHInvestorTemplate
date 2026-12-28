@@ -172,6 +172,12 @@ export type TenantResult = {
   merged: number;
   failed: number;
   more: boolean;
+  /** How many tenants came with a number somebody could text. */
+  phones: number;
+  /** Tenants whose number is held by a contact this could not safely join. */
+  numberTaken: number;
+  /** Which spelling the numbers came from, when not the tenants' own. */
+  usingPhones: string | null;
   /** Which endpoint spelling answered, and which field answered for each
    *  thing we wanted. The map, for when something comes back missing. */
   usingTenants: string | null;
@@ -200,38 +206,79 @@ export type Explained = {
 
 /* The spellings to try, most informative first. An embed this account
    refuses 404s the whole request, so each is its own attempt. */
+/* On 28 December 2026 the live account refused the slash spelling and
+   answered plain `Contacts`: 347 tenants, their emails, and not one phone
+   number. The numbers hang off each contact, so the dotted spellings are
+   tried first, and `phones` on the result says whether they answered. */
 const TENANT_PATHS = [
+  "/Tenants?embeds=Contacts.PhoneNumbers",
+  "/Tenants?embeds=Contacts,Contacts.PhoneNumbers",
   "/Tenants?embeds=Contacts,Contacts/PhoneNumbers,Addresses",
   "/Tenants?embeds=Contacts",
   "/Tenants",
 ];
 const LEASE_PATHS = ["/Leases", "/Leases?embeds=Unit"];
+/* If no spelling above brings a number, the contacts are asked for by
+   themselves and joined back on ContactID. */
+const CONTACT_PATHS = ["/Contacts?embeds=PhoneNumbers", "/PhoneNumbers"];
+
+type Rec = Record<string, unknown>;
+const recs = (v: unknown): Rec[] => (Array.isArray(v) ? v as Rec[] : []);
+
+/** The number to text out of several: a mobile before a home line, the one
+ *  marked primary before the rest, and never a fax. */
+export function bestPhone(nums: Rec[], readAs: Record<string, string> = {}): string | null {
+  let best: { phone: string; score: number } | null = null;
+  for (const n of nums) {
+    const raw = text(pick(n, ["PhoneNumber", "StrippedPhoneNumber", "Number", "Phone"], readAs, "phone"));
+    const e164 = raw ? toE164(raw) : null;
+    if (!e164 || !isValidPhone(e164)) continue;
+    const inner = pick(n, ["PhoneNumberType", "Type"]);
+    const kind = text(inner && typeof inner === "object" ? pick(inner as Rec, ["Name", "Description"]) : inner)
+      ?? text(pick(n, ["PhoneNumberTypeName", "TypeName"])) ?? "";
+    if (/fax/i.test(kind)) continue;
+    const score = (/cell|mobile|text/i.test(kind) ? 2 : 0) + (n.IsPrimary === true ? 1 : 0);
+    if (!best || score > best.score) best = { phone: e164, score };
+  }
+  return best?.phone ?? null;
+}
+
+/** Whether two spellings can be the same person: the same surname and the
+ *  same first initial. Used only when they already share a phone number. */
+export function samePerson(a: string | null, b: string | null): boolean {
+  const words = (s: string | null) => (s ?? "").toLowerCase().replace(/[^a-z ]/g, " ").split(/\s+/).filter(Boolean);
+  const x = words(a), y = words(b);
+  return x.length > 1 && y.length > 1 && x[0][0] === y[0][0] && x.at(-1) === y.at(-1);
+}
 
 /** A tenant's number and email, which live on their Contacts rather than
- *  on the tenant record itself. */
+ *  on the tenant record itself. The primary contact is asked first. */
 function reachOf(
-  t: Record<string, unknown>, readAs: Record<string, string>,
+  t: Rec, readAs: Record<string, string>, byContact?: Map<number, Rec[]>,
 ): { phone: string | null; email: string | null } {
-  const people = (t.Contacts ?? t.contacts) as Record<string, unknown>[] | undefined;
+  const people = recs(t.Contacts ?? t.contacts)
+    .sort((a, b) => Number(b.IsPrimary === true) - Number(a.IsPrimary === true));
   let phone: string | null = null;
   let email: string | null = null;
-
-  for (const c of Array.isArray(people) ? people : []) {
-    if (!email) email = text(pick(c, ["Email", "EmailAddress"], readAs, "email"));
-    if (!phone) {
-      const nums = (c.PhoneNumbers ?? c.phoneNumbers) as Record<string, unknown>[] | undefined;
-      for (const n of Array.isArray(nums) ? nums : []) {
-        const got = text(pick(n, ["PhoneNumber", "Number", "Phone"], readAs, "phone"));
-        if (got) { phone = got; break; }
-      }
-    }
-    if (phone && email) break;
+  for (const c of people) {
+    email ??= text(pick(c, ["Email", "EmailAddress"], readAs, "email"));
+    phone ??= bestPhone([
+      ...recs(c.PhoneNumbers ?? c.phoneNumbers),
+      ...(byContact?.get(num(pick(c, ["ContactID", "ContactId"])) ?? -1) ?? []),
+    ], readAs);
   }
   // Some accounts hang them straight off the tenant.
   email ??= text(pick(t, ["Email", "EmailAddress"], readAs, "email"));
-  phone ??= text(pick(t, ["Phone", "PhoneNumber"], readAs, "phone"));
+  phone ??= bestPhone([...recs(t.PhoneNumbers), { PhoneNumber: pick(t, ["Phone", "PhoneNumber"]) }], readAs);
   return { phone, email };
 }
+
+const isStandIn = (phone: string | null) => !/^\+\d{8,15}$/.test(phone ?? "");
+
+/** Whether the contact holding this number is this tenant. Two people in one
+ *  home share a phone, and a vendor can rent from us: neither is joined. */
+const joinable = (c: { full_name: string | null; party: string | null; rm_tenant_id: number | null }, name: string | null) =>
+  c.rm_tenant_id === null && c.party !== "vendor" && (!c.full_name?.trim() || samePerson(c.full_name, name));
 
 /**
  * Bring the tenant roster across and attach each person to their unit.
@@ -247,7 +294,7 @@ export async function pullTenants(
   const blank: TenantResult = {
     ok: false, signedIn: false, dryRun,
     tenants: 0, leases: 0, placed: 0, added: 0, updated: 0, merged: 0,
-    failed: 0, more: false,
+    failed: 0, more: false, phones: 0, numberTaken: 0, usingPhones: null,
     usingTenants: null, usingLeases: null, readAs: {},
     tenantShape: null, leaseShape: null, samples: [], error: null,
   };
@@ -299,12 +346,30 @@ export async function pullTenants(
     leaseShape: leaseRows[0] ? Object.keys(leaseRows[0]) : null,
   };
 
+  const phonesOf = (map?: Map<number, Rec[]>) =>
+    tenantRows.filter((t) => reachOf(t, {}, map).phone).length;
+  let byContact: Map<number, Rec[]> | undefined;
+  if (tenantRows.length && !phonesOf()) {
+    for (const path of CONTACT_PATHS) {
+      const c = await all<Rec>(session, [path], cap, until);
+      const map = new Map<number, Rec[]>();
+      for (const r of c.rows) {
+        const id = num(pick(r, ["ContactID", "ContactId", "ParentID"]));
+        if (id === null) continue;
+        map.set(id, [...(map.get(id) ?? []), ...(path.startsWith("/Contacts") ? recs(r.PhoneNumbers) : [r])]);
+      }
+      if (!phonesOf(map)) continue;
+      byContact = map; out.usingPhones = path;
+      break;
+    }
+  }
+
   const people: TenantRow[] = [];
   for (const t of tenantRows) {
     const id = num(pick(t, ["TenantID", "TenantId", "ID"], readAs, "tenantId"));
     if (id === null) continue;
     const lease = unitOf.get(id);
-    const { phone, email } = reachOf(t, readAs);
+    const { phone, email } = reachOf(t, readAs, byContact);
     people.push({
       rmTenantId: id,
       name: readName(text(pick(t,
@@ -317,6 +382,7 @@ export async function pullTenants(
     });
   }
   out.placed = people.filter((p) => p.rmUnitId !== null).length;
+  out.phones = people.filter((p) => p.phone).length;
   out.samples = people.slice(0, 8);
 
   /* WHY SOMEBODY HAS NO HOME HERE. Three different faults look identical
@@ -408,13 +474,37 @@ export async function pullTenants(
       rm_tenant_id: p.rmTenantId,
     };
 
+    let taken = false;
     try {
       // Already imported once: update in place, never a second record.
       const { data: mine } = await db.from("contacts")
         .select("id, phone").eq("rm_tenant_id", p.rmTenantId).maybeSingle();
 
       if (mine) {
-        if (realPhone && mine.phone !== realPhone) patch.phone = realPhone;
+        /* THE NUMBER THEY TEXT FROM IS NOT REPLACED. Rent Manager's number
+           fills in a stand-in and nothing else: a tenant who texts us from
+           another phone is found by it, and writing over it would send their
+           next message to a new, unknown person. */
+        if (realPhone && isStandIn(mine.phone)) {
+          const { data: holder } = await db.from("contacts")
+            .select("id, full_name, party, rm_tenant_id").eq("phone", realPhone).maybeSingle();
+          if (!holder) patch.phone = realPhone;
+          else if (joinable(holder, p.name)) {
+            /* The same person twice: the record they text from, and the one
+               the import made. The tenancy moves to the one they text from.
+               The other stays, unlinked. Nothing is deleted. */
+            const { error: off } = await db.from("contacts")
+              .update({ rm_tenant_id: null, unit_id: null }).eq("id", mine.id);
+            if (off) throw new Error(off.message);
+            const { error } = await db.from("contacts").update(patch).eq("id", holder.id);
+            if (error) {
+              await db.from("contacts").update({ rm_tenant_id: p.rmTenantId, unit_id: unitId }).eq("id", mine.id);
+              throw new Error(error.message);
+            }
+            out.merged += 1;
+            continue;
+          } else out.numberTaken += 1;
+        }
         const { error } = await db.from("contacts").update(patch).eq("id", mine.id);
         if (error) throw new Error(error.message);
         out.updated += 1;
@@ -429,18 +519,19 @@ export async function pullTenants(
          their lease together. */
       if (realPhone) {
         const { data: known } = await db.from("contacts")
-          .select("id").eq("phone", realPhone).maybeSingle();
-        if (known) {
+          .select("id, full_name, party, rm_tenant_id").eq("phone", realPhone).maybeSingle();
+        if (known && joinable(known, p.name)) {
           const { error } = await db.from("contacts").update(patch).eq("id", known.id);
           if (error) throw new Error(error.message);
           out.merged += 1;
           continue;
         }
+        if (known) { taken = true; out.numberTaken += 1; }
       }
 
       const { error } = await db.from("contacts").insert({
         ...patch,
-        phone: realPhone ?? tenantPlaceholder(p.rmTenantId),
+        phone: (taken ? null : realPhone) ?? tenantPlaceholder(p.rmTenantId),
       });
       if (error) throw new Error(error.message);
       out.added += 1;
