@@ -11,7 +11,7 @@ import { COMBINED, jobTitle, jobWords, RETITLED, retitle } from "@/lib/desk";
 import { urgencyFromText } from "@/lib/jobs";
 import { linkLine, WORKERS } from "@/lib/workers";
 import { KEPT_WHOLE } from "@/lib/split";
-import { answerWindow, loadVisit, requestNewTime, tellEveryone } from "@/lib/visit-flow";
+import { answerWindow, calledTenant, loadVisit, requestNewTime, tellEveryone } from "@/lib/visit-flow";
 import { say } from "@/lib/visit-talk";
 
 export const runtime = "nodejs";
@@ -375,6 +375,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     case "window": {
       if (typeof b.ok !== "boolean") return no("Confirm or decline the window.");
       const out = await answerWindow(db, id, b.ok, { id: me.id, ...by }, publicBase(req), text("from") || null);
+      return "error" in out ? no(out.error, 409) : ok(out);
+    }
+
+    case "called": {
+      const out = await calledTenant(db, id, { result: text("result"), seen: text("seen") || null, when: text("when") || null },
+        { id: me.id, ...by }, publicBase(req));
       return "error" in out ? no(out.error, 409) : ok(out);
     }
 

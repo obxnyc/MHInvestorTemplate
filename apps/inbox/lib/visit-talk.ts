@@ -12,6 +12,18 @@ export type TalkStep = "confirm" | "why" | "window" | "proposed" | "gone" | "oth
 
 /** Every step in which the tenant has cancelled and nothing is agreed yet. */
 export const OFF: TalkStep[] = ["why", "window", "proposed", "gone", "other"];
+/** And the one in which they have been asked and may not have answered. */
+export const ASKED: TalkStep[] = ["confirm", ...OFF];
+
+/** How long a tenant has to answer before whoever is going is asked to call. */
+export const QUIET = 2 * 3600e3;
+/** Between eight and eight here, and not once the reminder itself is due: that
+ *  one says the visit is not confirmed. */
+export function chaseDue(askedAt: string, visit: string | null, now: number): boolean {
+  const hour = Number(new Date(now).toLocaleString("en-US", { timeZone: ZONE, hour: "numeric", hourCycle: "h23" }));
+  return now - Date.parse(askedAt) >= QUIET && hour >= 8 && hour < 20
+    && (!visit || Date.parse(visit) - now > 45 * 60e3);
+}
 
 const bare = (s: string) => s.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9\s?ñíáéóú]/g, " ")
   .replace(/\s+/g, " ").trim();
@@ -115,6 +127,15 @@ const are = (names: (string | null)[]) => (names.map(firstName).filter(Boolean).
 
 export const ASK = "Reply 1 to confirm, or 2 to cancel this visit.";
 const CANCEL = "Reply 2 if you need to cancel this visit.";
+/* THE LINK FIRST. Most people would rather tap than type; the numbers stay for
+   a phone that cannot open it. */
+const askBy = (link: string | null) => link
+  ? `Tap here to answer: ${link}\nOr reply 1 to confirm, or 2 to cancel this visit.` : ASK;
+const cancelBy = (link: string | null) => link
+  ? `Need to change it? Tap here: ${link}\nOr reply 2 to cancel this visit.` : CANCEL;
+/** The same, in a text the office may have reworded. */
+export const withLink = (body: string, link: string) =>
+  body.includes(ASK) ? body.replace(ASK, () => askBy(link)) : `${body}\nTap here to answer: ${link}`;
 /** Whether a text a person wrote or edited still asks the question. */
 export const asks = (body: string) => /\breply 1\b/i.test(body) && /\b2 to cancel\b/i.test(body);
 
@@ -124,17 +145,25 @@ const choose = (link: string) =>
   `Please choose a day and a 5-hour window that works for you: ${link}\nWe will confirm it before anyone comes.`;
 
 export const say = {
-  remindTenant: (a: At & { tenant: string | null; confirmed: boolean }) =>
-    `Hi${firstName(a.tenant) ? ` ${firstName(a.tenant)}` : ""}, this is Larabee Homes. ${going(a.who)} ${are(a.who)} scheduled to be at ${a.place} ${today(a.from, a.to)}. ${a.confirmed ? CANCEL : ASK}`,
-  remindCrew: (a: At & { tenant: string | null; phone: string | null }) =>
+  remindTenant: (a: At & { tenant: string | null; confirmed: boolean; link: string | null }) =>
+    `Hi${firstName(a.tenant) ? ` ${firstName(a.tenant)}` : ""}, this is Larabee Homes. ${going(a.who)} ${are(a.who)} scheduled to be at ${a.place} ${today(a.from, a.to)}. ${a.confirmed ? cancelBy(a.link) : askBy(a.link)}`,
+  remindCrew: (a: At & { tenant: string | null; phone: string | null; confirmed: boolean }) =>
     `Larabee Homes reminder: you are scheduled at ${a.place} ${today(a.from, a.to)}.${
-      a.phone ? ` Tenant: ${[firstName(a.tenant), a.phone].filter(Boolean).join(", ")}.` : ""} If you are running late, reply here.`,
+      !a.phone ? "" : a.confirmed ? ` Tenant: ${[firstName(a.tenant), a.phone].filter(Boolean).join(", ")}.`
+        : ` ${firstName(a.tenant) || "The tenant"} has NOT confirmed. Please call ${a.phone} before you go.`} If you are running late, reply here.`,
   /** The office asking for a new time, with nothing cancelled by the tenant. */
   newTime: (tenant: string | null, place: string, link: string) =>
     `Hi${firstName(tenant) ? ` ${firstName(tenant)}` : ""}, this is Larabee Homes, about your repair at ${place}. ${choose(link)}`,
   tenantVisit: (a: At & { tenant: string | null }) =>
     `Hi${firstName(a.tenant) ? ` ${firstName(a.tenant)}` : ""}, this is Larabee Homes. ${going(a.who)} ${are(a.who)} scheduled to be at ${a.place} on ${visitSaid(a.from, a.to)}. ${ASK}`,
-  why: "Your visit is cancelled. Why? Reply 1 if the issue no longer exists, 2 if you need another time, or 3 for something else.",
+  /** Two hours and no answer, to everybody going. */
+  noAnswer: (a: { tenant: string | null; phone: string | null; place: string; from: string | null; to: string | null; link: string }) => {
+    const who = firstName(a.tenant) || "The tenant";
+    return `Larabee Homes: ${who} has not ${a.from ? `answered about the visit at ${a.place} on ${visitSaid(a.from, a.to)}`
+      : `chosen a new time for the repair at ${a.place}`}. Please call ${firstName(a.tenant) || "them"}${
+      a.phone ? ` at ${a.phone}` : ""} to confirm, then tap here to tell us: ${a.link}`;
+  },
+  why: (link: string | null) => `Your visit is cancelled. ${link ? `Tap here to tell us why: ${link}\nOr reply` : "Why? Reply"} 1 if the issue no longer exists, 2 if you need another time, or 3 for something else.`,
   choose,
   thanksGone: "Thank you. We will review your request and close it. If the issue comes back, text us here.",
   thanksOther: "Thank you. Someone from our office will contact you.",
@@ -145,9 +174,9 @@ export const say = {
     `Larabee Homes: the visit at ${place} on ${visitSaid(from, to)} is off, and the work order is cancelled. Please do not go.`,
   asked: (tenant: string | null, place: string, w: Window, link: string) =>
     `Larabee Homes: ${firstName(tenant) || "The tenant"} at ${place} asked for ${windowSaid(w.from, w.to)}. Confirm or decline here: ${link}`,
-  confirmed: (a: At) =>
-    `Confirmed: ${going(a.who)} will arrive at ${a.place} on ${visitSaid(a.from, a.to)}. ${CANCEL}`,
-  crewConfirmed: (place: string, w: Window) =>
+  confirmed: (a: At & { link: string | null }) =>
+    `Confirmed: ${going(a.who)} will arrive at ${a.place} on ${visitSaid(a.from, a.to)}. ${cancelBy(a.link)}`,
+  crewConfirmed: (place: string, w: { from: string; to: string | null }) =>
     `Larabee Homes: confirmed. You are scheduled at ${place} on ${visitSaid(w.from, w.to)}.`,
   declined: (w: Window, link: string) =>
     `Sorry, we cannot make ${windowSaid(w.from, w.to)}. Please choose another window: ${link}`,

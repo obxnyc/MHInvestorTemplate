@@ -4,7 +4,7 @@ import { signMedia } from "@/lib/media";
 import { reachFor } from "@/lib/reachable";
 import { helperJobs } from "@/lib/on-job";
 import { askOf, jobTitle, nextStep, tradeFromText, type DeskJob } from "@/lib/desk";
-import { OFF } from "@/lib/visit-talk";
+import { ASKED } from "@/lib/visit-talk";
 import { settleConversation } from "@/lib/receipts";
 
 export const runtime = "nodejs";
@@ -125,8 +125,8 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     supabase.from("trades").select("id, label"),
   ]);
   const { data: cancels } = jobs?.length
-    ? await supabase.from("visit_requests").select("work_order_id, step, asked_at, want_from, want_to")
-        .in("work_order_id", jobs.map((j) => j.id)).in("step", OFF)
+    ? await supabase.from("visit_requests").select("work_order_id, step, asked_at, want_from, want_to, visit_at, confirmed")
+        .in("work_order_id", jobs.map((j) => j.id)).in("step", ASKED)
     : { data: [] };
   const asks = new Map((cancels ?? []).map((a) => [a.work_order_id as string, askOf(a)]));
   const kind = new Map((trades ?? []).map((t) => [t.id as string, t.label as string]));

@@ -291,6 +291,12 @@ t("the thread offers the ticket that is there before a new one", () => {
 
 /* The tenant cancelled. It comes before every date, and nothing is scheduled
    until a window is confirmed. */
+const visitAsk = (o, extra = {}) => D.nextStep(job({ ...David, status: "scheduled", scheduledFor: at(24), ask: { step: "confirm", at: at(-1), from: null, to: null, visit: at(24), confirmed: false, ...o }, ...extra }), NOW);
+t("asked an hour ago is only waited on, and says it is not confirmed", () => { const s = visitAsk({}); return s.tab === "waiting" && /not confirmed yet/.test(s.say); });
+t("asked three hours ago needs a call", () => { const s = visitAsk({ at: at(-3) }); return s.tab === "you" && s.need === "unsure"; });
+t("under an hour before the visit needs a call, however lately it was asked", () => visitAsk({ at: at(-0.1), visit: at(0.5) }, { scheduledFor: at(0.5) }).need === "unsure");
+t("confirmed is waited on and says so", () => { const s = visitAsk({ at: at(-3), confirmed: true }); return s.tab === "waiting" && /, confirmed$/.test(s.say); });
+t("an answer about another time says nothing about this one", () => { const s = visitAsk({ at: at(-3), visit: at(48) }); return s.tab === "waiting" && !/confirmed/.test(s.say); });
 const off = (o, step, extra = {}) => D.nextStep(job({ ...David, status: "assigned", assignedAt: at(-1), ask: { step, at: at(-2), from: null, to: null, ...o }, ...extra }), NOW);
 t("a window asked for waits on us, and says which", () => { const s = off({ from: "2026-12-31T18:00:00Z", to: "2026-12-31T23:00:00Z" }, "proposed");
   return s.tab === "you" && s.need === "window" && s.say === "Confirm Thursday, December 31, 1:00 PM to 6:00 PM"; });

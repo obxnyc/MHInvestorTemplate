@@ -6,7 +6,9 @@ import { signMedia } from "@/lib/media";
 import { dueState, dueLabel } from "@/lib/dispatch";
 import { jobTitle, jobWords } from "@/lib/desk";
 import WindowAnswer from "@/components/WindowAnswer";
-import { OFF } from "@/lib/visit-talk";
+import CalledFromLink from "@/components/CalledFromLink";
+import { prettyPhone, realPhone } from "@/lib/format";
+import { ASKED, firstName } from "@/lib/visit-talk";
 import JobWhen from "@/components/JobWhen";
 import JobUpdate from "@/components/JobUpdate";
 import JobSeen from "@/components/JobSeen";
@@ -26,8 +28,9 @@ export const dynamic = "force-dynamic";
  * which is worse than not having the rule.
  *
  * What the token buys is narrow. It lists one vendor's jobs and accepts photos
- * against them, and the jobs they share. It reads no tenant history, no other vendor's work, and no
- * contact details beyond the address of the job itself.
+ * against them, and the jobs they share. It reads no tenant history and no other
+ * vendor's work. The tenant's first name and number are shown only while
+ * somebody has to call them about a visit.
  */
 export default async function Jobs({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
@@ -42,7 +45,7 @@ export default async function Jobs({ params }: { params: Promise<{ token: string
 
   const open = () => db
     .from("work_orders")
-    .select("id, summary, detail, status, due_at, scheduled_for, visit_ends_at, created_at, assigned_vendor, reported_photos, completion_photos, units(label, properties(name)), vendor:assigned_vendor(full_name, company), tech:assigned_tech(full_name)")
+    .select("id, summary, detail, status, due_at, scheduled_for, visit_ends_at, created_at, assigned_vendor, reported_photos, completion_photos, units(label, properties(name)), vendor:assigned_vendor(full_name, company), tech:assigned_tech(full_name), conversations(contacts(full_name, phone))")
     .not("status", "in", "(done,cancelled)")
     .order("due_at", { ascending: true, nullsFirst: false });
   /* Theirs, then the ones they are on alongside somebody else. */
@@ -59,8 +62,8 @@ export default async function Jobs({ params }: { params: Promise<{ token: string
         .in("work_order_id", jobs.map((j) => j.id))
     : { data: [] };
   const { data: asks, error: asksError } = jobs.length
-    ? await db.from("visit_requests").select("work_order_id, step, want_from, want_to")
-        .in("work_order_id", jobs.map((j) => j.id)).in("step", OFF)
+    ? await db.from("visit_requests").select("work_order_id, step, want_from, want_to, visit_at, confirmed")
+        .in("work_order_id", jobs.map((j) => j.id)).in("step", ASKED)
     : { data: [], error: null };
   /* "You're going Wednesday" on a visit that is off is a wasted drive. */
   if (asksError) throw new Error("The visits could not be read.");
@@ -68,6 +71,16 @@ export default async function Jobs({ params }: { params: Promise<{ token: string
     const p = x as { full_name: string | null; company?: string | null } | null;
     return p?.full_name || p?.company || null;
   };
+  const askOn = (j: (typeof jobs)[number]) => (asks ?? []).find((a) => a.work_order_id === j.id
+    && (j.scheduled_for ? a.step === "confirm" && a.visit_at && Date.parse(a.visit_at) === Date.parse(j.scheduled_for) : a.step !== "confirm"));
+  /** Somebody has to ring the tenant: they have not confirmed, or want another time. */
+  const toCall = (j: (typeof jobs)[number]) => {
+    const a = askOn(j);
+    return j.scheduled_for ? Boolean(a && !a.confirmed) && Date.parse(j.visit_ends_at ?? j.scheduled_for) > Date.now()
+      : ["window", "why", "other"].includes(a?.step ?? "");
+  };
+  /* Those first. The text that asks them to call opens this page. */
+  jobs.sort((a, b) => Number(toCall(b)) - Number(toCall(a)));
   /** Everybody else on it, so two people know about each other. */
   const withWhom = (j: (typeof jobs)[number]) => [
     j.assigned_vendor === vendor.id ? null : named(j.vendor) ?? named(j.tech),
@@ -130,7 +143,9 @@ export default async function Jobs({ params }: { params: Promise<{ token: string
             ? [...new Set([unit.properties?.name, unit.label].filter(Boolean))].join(" · ")
             : null;
           const going = (j.scheduled_for ?? null) as string | null;
-          const ask = going ? undefined : (asks ?? []).find((a) => a.work_order_id === j.id);
+          const ask = askOn(j);
+          const tenant = (j.conversations as unknown as { contacts: { full_name: string | null; phone: string | null } | null } | null)?.contacts;
+          const tel = realPhone(tenant?.phone ?? null);
           const words = jobWords(j.summary, j.detail);
           const title = jobTitle(j.summary, j.detail);
           const state = going ? "none" : dueState(j.due_at);
@@ -160,10 +175,15 @@ export default async function Jobs({ params }: { params: Promise<{ token: string
 
               {ask?.step === "proposed" && ask.want_from && ask.want_to ? (
                 <WindowAnswer key={ask.want_from} token={token} jobId={j.id} from={ask.want_from} to={ask.want_to} />
-              ) : ask ? (
+              ) : ask && !going ? (
                 <p className="jobwhen"><b>The tenant cancelled this visit. Please do not go.</b>{" "}
                   We will text you when a new time is requested.</p>
               ) : <JobWhen token={token} jobId={j.id} going={going} until={j.visit_ends_at} />}
+              {going && ask?.confirmed && <p className="jobwhen">✓ The tenant confirmed this time.</p>}
+              {toCall(j) && (
+                <CalledFromLink token={token} jobId={j.id} name={firstName(tenant?.full_name) || "the tenant"}
+                                tel={tel} phone={tel && prettyPhone(tel)} from={going} to={j.visit_ends_at} />
+              )}
               <JobUpdate token={token} jobId={j.id} />
               <JobDone token={token} jobId={j.id} />
               {!isEmployee(vendor.party) && (

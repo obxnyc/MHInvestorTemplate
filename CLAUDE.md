@@ -2596,3 +2596,18 @@ A visit's reminder is claimed in `visit_texts` before it is sent, keyed on the
 visit's own time, so a moved visit is reminded again. `visit-flow-check.mjs`
 runs the whole exchange through the real routes with a stand-in carrier
 (`fake-twilio.cjs`); how to start it is at the top of the file.
+
+**A tenant taps, and does not type.** "a lot of these people are terrible at
+texting" (29 December 2026). Every text about a visit carries one link,
+`/visit/<token>`, with large buttons, one question on a screen; the typed 1, 2
+and 3 still work beside it. Opening it answers nothing, because phones open
+links to draw a preview. Every answer names the visit it was given about, so an
+old page cannot cancel a new visit, and a double tap cannot reach the next
+screen's buttons.
+
+**No answer after two hours, and whoever is going is asked to call**
+(`chaseQuiet`), once for each visit, between 8 AM and 8 PM. It is woken by the
+crew clock's timer, `/api/cron/clock-texts`, because the visit timer only runs
+near a visit. The visit STAYS ON, the work order goes to Needs attention, and
+the 45-minute reminder tells the person going to call first. What came of the
+call is `calledTenant`, one function for his page and the office's.

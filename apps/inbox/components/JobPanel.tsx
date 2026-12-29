@@ -7,7 +7,8 @@ import {
   visitAt, type Need, type Step,
 } from "@/lib/desk";
 import { KEPT_WHOLE, problemsIn } from "@/lib/split";
-import { clock, reminderAt, visitSaid, windowSaid } from "@/lib/visit-talk";
+import { asks, clock, reminderAt, visitSaid, windowSaid } from "@/lib/visit-talk";
+import TenantCall from "@/components/TenantCall";
 import type { DeskRow } from "@/app/api/maintenance/route";
 import { TABS, type Desk } from "@/components/MaintenanceDesk";
 import { DayTime, PersonPick, dayOf, toInstant } from "@/components/JobPeople";
@@ -80,7 +81,7 @@ export default function JobPanel(
   /* The job moved while it was open -- the vendor gave a date, somebody else
      finished it. The box follows, and a half-written message is left alone
      when nothing that decides the box has changed. */
-  const at = `${job.status}|${step.need}|${job.unitId}|${job.followUpAt}|${job.ask?.step}|${job.ask?.from}`;
+  const at = `${job.status}|${step.need}|${job.unitId}|${job.followUpAt}|${job.ask?.step}|${job.ask?.confirmed}|${job.scheduledFor}|${job.ask?.from}`;
   const was = useRef(at);
   const own = useRef(false);
   useEffect(() => {
@@ -152,6 +153,7 @@ export default function JobPanel(
     window: "Confirm the window the tenant asked for",
     gone: step.say,
     call: step.say,
+    unsure: job.scheduledFor ? "Confirm the visit with the tenant" : "Agree a new time with the tenant",
     newtime: `Ask ${first(job.tenant?.name)} for a new time`,
     rest: step.say,
   };
@@ -391,6 +393,19 @@ export default function JobPanel(
           </>
         )}
 
+        {mode === "unsure" && (
+          <>
+            <p className="stepwhy">
+              {first(job.tenant?.name)} has not {job.scheduledFor ? "confirmed the visit" : "chosen a new time"}.
+              {job.scheduledFor ? " It stays on the schedule." : ""} {who} can also record this from their link.
+            </p>
+            <TenantCall key={job.scheduledFor ?? ""} name={first(job.tenant?.name)} busy={busy}
+                        tel={job.tenant?.tel ?? null} phone={job.tenant?.phone ?? null}
+                        from={job.scheduledFor} to={job.visitEndsAt ?? null}
+                        onSave={(b) => void act({ action: "called", ...b }, "rest")} />
+          </>
+        )}
+
         {mode === "newtime" && (
           <>
             <p className="stepwhy">
@@ -502,6 +517,12 @@ export default function JobPanel(
           {!shut && job.who && mode !== "date" && mode !== "ask" && (
             <button type="button" className="linkbtn" onClick={() => setMode("date")}>
               {job.scheduledFor ? "Reschedule" : "Schedule visit"}
+            </button>
+          )}
+          {!shut && job.who && job.tenant && mode !== "unsure"
+            && (job.scheduledFor ? Date.parse(job.visitEndsAt ?? job.scheduledFor) > Date.now() : job.ask) && (
+            <button type="button" className="linkbtn" onClick={() => { setSaid(null); setMode("unsure"); }}>
+              Record a call with {first(job.tenant.name)}
             </button>
           )}
           {!shut && job.who && texts && mode !== "newtime" && mode !== "call" && (
@@ -1035,6 +1056,7 @@ function TellTenant(
       <p className="stepwhy">
         Sent by {job.reach.by === "email" ? `email to ${job.reach.to}` : `text to ${job.tenant?.phone}`}.
         Review and edit before sending.
+        {asks(text) && " A link with large buttons is added when you send it."}
       </p>
       <textarea rows={4} value={text} aria-label="Message" onChange={(e) => setText(e.target.value)} />
       {problem && <p className="err" role="alert">{problem}</p>}

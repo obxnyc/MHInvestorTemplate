@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { reachFor } from "@/lib/reachable";
 import { sendEmailChecked } from "@/lib/notify";
 import { logJob } from "@/lib/job-log";
-import { askedAbout, loadVisit } from "@/lib/visit-flow";
-import { asks } from "@/lib/visit-talk";
+import { askedAbout, loadVisit, visitLink } from "@/lib/visit-flow";
+import { asks, withLink } from "@/lib/visit-talk";
 import { supabaseServer, requireStaff } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { twilioClient, publicBase, toMsgStatus } from "@/lib/twilio";
@@ -86,7 +86,15 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   //
   // A failed translation falls back to English rather than silently not
   // sending. A worse message that arrives beats a perfect one that does not.
-  const text = body?.trim() ? body : "";
+  let text = body?.trim() ? body : "";
+  /* Asked about a visit: the page with the buttons goes in the text itself. */
+  let visit: Awaited<ReturnType<typeof loadVisit>> = null;
+  if (typeof jobId === "string" && jobId && reach.by === "sms" && asks(text)) {
+    visit = await loadVisit(supabaseAdmin(), jobId).catch(() => null);
+    if (visit?.conversationId !== id || !visit.from) visit = null;
+    const link = visit && await visitLink(supabaseAdmin(), visit, publicBase(req));
+    if (link) text = withLink(text, link);
+  }
   const translated = text && person.language && person.language !== "en"
     ? await fromEnglish(text, person.language)
     : null;
@@ -199,10 +207,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       await logJob(db, job.id, "tenant_told", text || "Sent a picture",
         { staffId: staff.id, name: staff.full_name });
       /* "Reply 1 to confirm" only means something if we know what was asked. */
-      if (channel === "sms" && asks(text)) {
-        const visit = await loadVisit(db, job.id).catch(() => null);
-        if (visit) await askedAbout(db, visit);
-      }
+      if (visit) await askedAbout(db, visit);
     }
   }
 

@@ -10,7 +10,7 @@ import ts from "typescript";
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (p) => readFileSync(join(root, p), "utf8");
 const out = mkdtempSync(join(tmpdir(), "find-"));
-for (const f of ["find", "fuzzy", "desk", "jobs", "intake-view", "prompts"]) {
+for (const f of ["find", "fuzzy", "desk", "jobs", "intake-view", "prompts", "visit-talk", "office-hours", "zone"]) {
   writeFileSync(join(out, `${f}.mjs`), ts.transpileModule(read(`lib/${f}.ts`), {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   }).outputText.replace(/from "\.\/([\w-]+)"/g, 'from "./$1.mjs"'));
