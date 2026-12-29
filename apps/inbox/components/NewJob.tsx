@@ -1,8 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
+import HomeSearch from "@/components/HomeSearch";
 
 type Person = { id: string; name: string; sub: string };
-type UnitOption = { id: string; label: string };
+/** A work order already open, so the same repair is not entered twice. */
+export type OpenAt = { id: string; unitId: string | null; title: string };
 
 /**
  * A job you noticed yourself.
@@ -19,10 +21,11 @@ type UnitOption = { id: string; label: string };
  * average it exists to produce -- so it is left blank until somebody knows.
  */
 export default function NewJob(
-  { trades, onClose, onMade, from }:
+  { trades, onClose, onMade, from, open = [], onOpen }:
   {
     trades: { id: string; label: string }[];
     onClose: () => void; onMade: () => void;
+    open?: OpenAt[]; onOpen?: (id: string) => void;
     /** Raised out of a conversation rather than from the jobs board.
      *
      *  Prefilled, not auto-created: what somebody texted is the start of a
@@ -33,12 +36,12 @@ export default function NewJob(
              unitId?: string | null };
   },
 ) {
-  const [units, setUnits] = useState<UnitOption[] | null>(null);
   const [people, setPeople] = useState<{ staff: Person[]; vendors: Person[] } | null>(null);
 
   const [summary, setSummary] = useState(from?.summary ?? "");
   const [detail, setDetail] = useState(from?.detail ?? "");
   const [unitId, setUnitId] = useState(from?.unitId ?? "");
+  const here = unitId ? open.filter((j) => j.unitId === unitId) : [];
   const [tradeId, setTradeId] = useState("");
   const [urgency, setUrgency] = useState("3");
   const [dueAt, setDueAt] = useState("");
@@ -47,8 +50,6 @@ export default function NewJob(
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/units").then((r) => r.json())
-      .then((d) => setUnits(d.units ?? [])).catch(() => setUnits([]));
     fetch("/api/recipients").then((r) => r.json())
       .then((d) => setPeople({ staff: d.staff ?? [], vendors: d.vendors ?? [] }))
       .catch(() => setPeople({ staff: [], vendors: [] }));
@@ -98,9 +99,9 @@ export default function NewJob(
              upload is how somebody finds out next week that the vendor
              never saw the video. */
           setBusy(false);
-          setSaid(`The job is open${said.added ? ` with ${said.added} file`
+          setSaid(`The work order was created${said.added ? ` with ${said.added} file`
             + `${said.added === 1 ? "" : "s"}` : ""}, but ${refused.length} did`
-            + ` not go: ${refused.join("; ")}.`);
+            + ` not upload: ${refused.join("; ")}.`);
           onMade();
           return;
         }
@@ -124,8 +125,8 @@ export default function NewJob(
       <form className="sheet wide" onClick={(e) => e.stopPropagation()} onSubmit={create}>
         <h3>New work order</h3>
         <p>
-          For something you noticed yourself. It lands in the same list as a job
-          raised from a tenant&rsquo;s message and closes the same way.
+          For something you noticed yourself. It is listed with the work orders
+          raised from tenant messages.
         </p>
 
         {error && <p className="err">{error}</p>}
@@ -137,14 +138,15 @@ export default function NewJob(
                placeholder="Gutter hanging off the back of the house" />
 
         <label className="fieldlab" htmlFor="jw">Address</label>
-        <select id="jw" value={unitId} required onChange={(e) => setUnitId(e.target.value)}>
-          <option value="">Select a property…</option>
-          {(units ?? []).map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
-        </select>
-        {units?.length === 0 && (
-          <p className="hint">
-            No properties on file yet — add one under Properties first.
-          </p>
+        <HomeSearch id="jw" value={unitId} onChange={setUnitId} />
+        {here.length > 0 && (
+          <div className="jobhere">
+            <p>Already open at this home:</p>
+            {here.map((j) => (
+              <button key={j.id} type="button" className="linkbtn"
+                      onClick={() => { onOpen?.(j.id); onClose(); }}>{j.title}</button>
+            ))}
+          </div>
         )}
 
         <label className="fieldlab" htmlFor="jd">

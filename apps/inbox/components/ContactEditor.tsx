@@ -1,6 +1,7 @@
 "use client";
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import HomeSearch from "@/components/HomeSearch";
 import { threadChanged } from "@/lib/refresh";
 
 const PARTIES: [string, string][] = [
@@ -40,15 +41,9 @@ export default function ContactEditor(
   const [who, setWho] = useState(party || "other");
   const [unit, setUnit] = useState(unitId ?? "");
   const [lang, setLang] = useState(language ?? "");
-  const [units, setUnits] = useState<{ id: string; label: string }[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetch("/api/units").then((r) => r.json())
-      .then((d) => setUnits(d.units ?? []))
-      .catch(() => setUnits([]));
-  }, []);
 
   async function save() {
     setBusy(true); setError(null);
@@ -89,10 +84,8 @@ export default function ContactEditor(
         <label className="fieldlab" htmlFor="cu">
           Address <span className="opt">— ties their open jobs to this person</span>
         </label>
-        <select id="cu" value={unit} onChange={(e) => setUnit(e.target.value)}>
-          <option value="">Not at one of our addresses</option>
-          {(units ?? []).map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
-        </select>
+        <HomeSearch id="cu" value={unit} onChange={setUnit}
+                    none="Leave blank if they are not at one of our addresses." />
 
         <label className="fieldlab" htmlFor="cl">
           Language <span className="opt">— replies are sent in this</span>

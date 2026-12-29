@@ -4407,6 +4407,26 @@ button.edrow.dbo:hover{background:var(--sunk)}
   background:var(--sunk)}
 .addwho>label:not(.tickline){display:block;font-size:.84rem;font-weight:700}
 .addwho>label:not(.tickline)>:is(input,select){display:block;width:100%;margin-top:.25rem}
+.jpname h2 .linkbtn{margin-left:.6rem;font-size:.82rem;font-weight:600;letter-spacing:0;white-space:nowrap}
+.jptitle{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:.4rem}
+.jptitle input{flex:1 1 14rem;min-width:0;padding:.5rem .7rem;border:1px solid var(--hair);border-radius:9px;
+  background:var(--card);color:var(--ink);font:inherit;font-weight:600}
+.jptitle small{flex-basis:100%;color:var(--muted)}
+.addhead{display:flex;justify-content:space-between;align-items:center;gap:.6rem}
+.homesearch input{width:100%}
+.homesearch ul{list-style:none;margin:.35rem 0 0;padding:0;border:1px solid var(--hair);border-radius:10px;
+  overflow:hidden;background:var(--card)}
+.homesearch li{display:flex;align-items:center;min-height:2.6rem;padding:.45rem .8rem;cursor:pointer;
+  color:var(--ink);font-size:.9rem;border-bottom:1px solid var(--hair-2)}
+.homesearch li:last-child{border-bottom:none}
+.homesearch li.on,.homesearch li:hover{background:var(--accent-soft)}
+.homehint{margin:.35rem 0 0;font-size:.82rem;color:var(--muted)}
+.homepicked{display:flex;align-items:center;justify-content:space-between;gap:.8rem;min-height:2.6rem;
+  padding:.4rem .8rem;border:1px solid var(--accent);border-radius:10px;background:var(--accent-soft);
+  color:var(--ink);font-weight:600;overflow-wrap:anywhere}
+.jobhere{margin:.5rem 0 0;padding:.6rem .8rem;border-radius:10px;background:var(--warn-soft);
+  display:grid;justify-items:start}
+.jobhere p{margin:0;font-size:.86rem;font-weight:600;color:var(--ink)}
 .addwho .tickline{display:flex;align-items:center;gap:.5rem;font-size:.86rem;min-height:2rem}
 .addwho .tickline input{width:1.1rem;height:1.1rem;margin:0;accent-color:var(--accent)}
 .daytime,.quick{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center}

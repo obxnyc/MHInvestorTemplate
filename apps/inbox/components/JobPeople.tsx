@@ -13,7 +13,8 @@ export type Pick = string;
  *
  * The people who do this kind of work are listed first with the reason each
  * is offered. Anybody else is one press further, and somebody not on file is
- * added here rather than on another screen.
+ * added here rather than on another screen. Adding never hides the people
+ * already on file: pressed by mistake, picking one of them closes it.
  */
 export function PersonPick(
   { offers, vendors, staff, trades, tradeId, value, onChange, onAdded }: {
@@ -28,11 +29,12 @@ export function PersonPick(
   const offered = new Set(offers.map((o) => o.vendor.id));
   const rest = vendors.filter((v) => !offered.has(v.id));
   const label = trades.find((t) => t.id === tradeId)?.label;
-  const everyone = more || (!offers.length && !adding);
+  const everyone = more || (!offers.length);
 
   const row = (key: Pick, name: string, sub: string) => (
     <label key={key} className={`pickrow${value === key ? " on" : ""}`}>
-      <input type="radio" name="who" checked={value === key} onChange={() => onChange(key)} />
+      <input type="radio" name="who" checked={value === key} onChange={() => onChange(key)}
+             onClick={() => setAdding(false)} />
       <span className="pickname">{name}</span>
       {sub && <span className="pickwhy">{sub}</span>}
     </label>
@@ -44,7 +46,7 @@ export function PersonPick(
   return (
     <div className="picks">
       {offers.map((o) => row(`contact:${o.vendor.id}`, o.vendor.name, about(o.vendor, o.why)))}
-      {!offers.length && label && !adding && (
+      {!offers.length && label && (
         <p className="pickhint">No vendor on file for {label.toLowerCase()}.</p>
       )}
       {/* Whoever is chosen is always on show, wherever they came from. */}
@@ -52,6 +54,11 @@ export function PersonPick(
         about(v, v.trades.map((t) => trades.find((x) => x.id === t)?.label).filter(Boolean).join(", "))))}
       {everyone && staff.map((s) => row(`staff:${s.id}`, s.name, s.sub))}
 
+      {!everyone && (rest.length > 0 || staff.length > 0) && (
+        <div className="pickmore">
+          <button type="button" className="linkbtn" onClick={() => setMore(true)}>Show all</button>
+        </div>
+      )}
       {adding ? (
         <AddPerson trades={trades} tradeId={tradeId} onCancel={() => setAdding(false)}
                    onSaved={async (id) => {
@@ -64,11 +71,6 @@ export function PersonPick(
           <button type="button" className="linkbtn" onClick={() => setAdding(true)}>
             + Add vendor
           </button>
-          {!everyone && (rest.length > 0 || staff.length > 0) && (
-            <button type="button" className="linkbtn" onClick={() => setMore(true)}>
-              Show all
-            </button>
-          )}
         </div>
       )}
     </div>
@@ -105,6 +107,12 @@ function AddPerson(
 
   return (
     <div className="addwho">
+      <div className="addhead">
+        <b>New vendor</b>
+        <button type="button" className="linkbtn" disabled={busy} onClick={onCancel}>
+          Back to vendor list
+        </button>
+      </div>
       <label>Name
         <input value={name} autoFocus onChange={(e) => setName(e.target.value)} />
       </label>

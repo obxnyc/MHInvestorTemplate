@@ -147,7 +147,10 @@ export default function MaintenanceDesk({ initialJob }: { initialJob: string | n
       </div>
 
       {making && (
-        <NewJob trades={desk.trades} onClose={() => setMaking(false)} onMade={() => void load()} />
+        <NewJob trades={desk.trades} onClose={() => setMaking(false)} onMade={() => void load()}
+                open={rows.filter((r) => r.step.tab !== "done" && r.job.status !== "done").map(({ job }) => ({
+                  id: job.id, unitId: job.unitId, title: jobTitle(job.summary, job.detail) }))}
+                onOpen={choose} />
       )}
       {problem && <p className="desknote bad">{problem}</p>}
 
