@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { supabaseServer, requireStaff } from "@/lib/supabase-server";
 import { signMedia } from "@/lib/media";
 import { reachFor } from "@/lib/reachable";
-import { jobTitle, nextStep, tradeFromText } from "@/lib/desk";
+import { helperJobs } from "@/lib/on-job";
+import { askOf, jobTitle, nextStep, tradeFromText, type DeskJob } from "@/lib/desk";
+import { OFF } from "@/lib/visit-talk";
 import { settleConversation } from "@/lib/receipts";
 
 export const runtime = "nodejs";
@@ -79,9 +81,12 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     ?? null;
   const contactId = (convo.contacts as unknown as { id?: string } | null)?.id ?? null;
 
+  /** Jobs they are on alongside somebody else. */
+  const helping = contactId ? await helperJobs(supabase, contactId) : [];
+
   const jobsQuery = supabase
     .from("work_orders")
-    .select("id, summary, detail, status, urgency, due_at, follow_up_at, scheduled_for, created_at, completed_at, unit_id, trade_id, assigned_vendor, assigned_tech, conversation_id, vendor:assigned_vendor(id, full_name), tech:assigned_tech(full_name), units(label, properties(name))")
+    .select("id, summary, detail, status, urgency, due_at, follow_up_at, scheduled_for, visit_ends_at, created_at, completed_at, unit_id, trade_id, assigned_vendor, assigned_tech, conversation_id, vendor:assigned_vendor(id, full_name), tech:assigned_tech(full_name), units(label, properties(name))")
     .not("status", "in", "(done,cancelled)")
     .order("urgency").order("created_at");
 
@@ -112,12 +117,18 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     // nothing about the work he was standing in front of.
     contactId
       ? supabase.from("work_orders")
-          .select("id, summary, status, due_at, conversation_id, units(label, properties(name)), contacts:conversation_id(id)")
-          .eq("assigned_vendor", contactId).not("status", "in", "(done,cancelled)")
+          .select("id, summary, detail, status, due_at, scheduled_for, conversation_id, units(label, properties(name)), contacts:conversation_id(id)")
+          .or([`assigned_vendor.eq.${contactId}`,
+            ...(helping.length ? [`id.in.(${helping.join(",")})`] : [])].join(",")).not("status", "in", "(done,cancelled)")
           .order("due_at", { ascending: true, nullsFirst: false })
       : Promise.resolve({ data: [] as unknown[] }),
     supabase.from("trades").select("id, label"),
   ]);
+  const { data: cancels } = jobs?.length
+    ? await supabase.from("visit_requests").select("work_order_id, step, asked_at, want_from, want_to")
+        .in("work_order_id", jobs.map((j) => j.id)).in("step", OFF)
+    : { data: [] };
+  const asks = new Map((cancels ?? []).map((a) => [a.work_order_id as string, askOf(a)]));
   const kind = new Map((trades ?? []).map((t) => [t.id as string, t.label as string]));
 
   // One signing call for the whole thread rather than one per picture: each is
@@ -150,7 +161,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
       title: jobTitle(j.summary, j.detail), here: j.conversation_id === id,
       trade: kind.get(j.trade_id ?? tradeFromText(j.summary, j.detail) ?? "") ?? null,
       where: placed(j.units),
-      ...stepOf(j),
+      ...stepOf(j, asks.get(j.id)),
       // Who is actually doing it, and where to go to read what they said.
       // Without this the plumber's half of the job lived in a thread with no
       // way to reach it from the job.
@@ -164,7 +175,8 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
         { label: string; properties: { name: string } | null } | null;
       return {
         id: j.id as string,
-        summary: jobTitle(j.summary as string),
+        summary: jobTitle(j.summary as string, j.detail as string | null),
+        scheduledFor: (j.scheduled_for ?? null) as string | null,
         status: j.status as string,
         dueAt: (j.due_at ?? null) as string | null,
         conversationId: (j.conversation_id ?? null) as string | null,
@@ -186,10 +198,10 @@ function placed(units: unknown): string | null {
  *  and that screen cannot describe one repair two ways. */
 function stepOf(j: {
   id: string; summary: string; detail: string | null; status: string; urgency: number | null;
-  unit_id: string | null; due_at: string | null; follow_up_at: string | null; scheduled_for: string | null;
+  unit_id: string | null; due_at: string | null; follow_up_at: string | null; scheduled_for: string | null; visit_ends_at: string | null;
   created_at: string; completed_at: string | null; conversation_id: string | null;
   assigned_vendor: string | null; assigned_tech: string | null; vendor: unknown; tech: unknown;
-}) {
+}, ask?: DeskJob["ask"]) {
   const step = nextStep({
     id: j.id, summary: j.summary, detail: j.detail, status: j.status, urgency: j.urgency ?? 3,
     tradeId: null, unitId: j.unit_id, propertyId: null, marketId: null, where: null,
@@ -198,7 +210,7 @@ function stepOf(j: {
       ?? (j.tech as { full_name: string } | null)?.full_name ?? null,
     scheduledFor: j.scheduled_for, dueAt: j.due_at, createdAt: j.created_at,
     completedAt: j.completed_at, assignedAt: null, partsAt: null, followUpAt: j.follow_up_at, finding: null, tenantToldAt: null,
-    conversationId: j.conversation_id, threadOpen: true,
+    conversationId: j.conversation_id, threadOpen: true, visitEndsAt: j.visit_ends_at, ask,
   });
   return { say: step.say, yours: step.tab === "you" };
 }

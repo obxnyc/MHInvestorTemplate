@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { checkTwilioSignature, formToObject, toE164 } from "@/lib/twilio";
+import { checkTwilioSignature, formToObject, publicBase, toE164 } from "@/lib/twilio";
 import { pushToTeam, CLAIM_ACTIONS } from "@/lib/push";
 import { classify, needsReview, shouldRecategorise } from "@/lib/classify";
 import { openInquiry, knownPlaces } from "@/lib/inquiry";
@@ -10,9 +10,11 @@ import { toEnglish } from "@/lib/translate";
 import { escapeXml } from "@/lib/voice";
 import { parseTransfer, resolveTarget } from "@/lib/transfer-words";
 import { transferCall } from "@/lib/transfer";
+import { readReply } from "@/lib/visit-flow";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function POST(req: Request) {
   // Read the body as TEXT first. Calling req.formData() consumes the stream and
@@ -201,19 +203,36 @@ export async function POST(req: Request) {
               last_message_preview: readable.slice(0, 160) })
     .eq("id", convo.id);
 
-  const { data: who } = await db.from("contacts")
-    .select("full_name, phone").eq("id", contact.id).maybeSingle();
-  await pushToTeam(convo.team_id, {
-    title: who?.full_name || prettyPhone(who?.phone ?? from),
-    body: readable.slice(0, 140),
-    url: `/c/${convo.id}`,
-    tag: convo.id,
-    conversationId: convo.id,
-    actions: CLAIM_ACTIONS,
+  /* AFTER THE ANSWER TO TWILIO, which waits fifteen seconds and no longer. A
+     "2" to a visit takes it off the schedule and tells everybody going, and
+     that is several texts. Anything that is not an answer to a question we
+     asked is a message for a person, exactly as before -- and so is an
+     answer whose handling fell over. */
+  const threadId = convo.id, teamId = convo.team_id, contactId = contact.id;
+  const base = publicBase(req);
+  after(async () => {
+    const answered = await readReply(db, {
+      contactId, base, body: /^\s*\d\W*$/.test(body) ? body : readable,
+      // The words the carrier reads as "stop texting me".
+      blocked: params.OptOutType === "STOP"
+        || /^\s*(stop|stopall|unsubscribe|cancel|end|quit|revoke|optout)\s*$/i.test(body),
+    }).catch((e) => { console.error("visit reply not handled", e); return false; });
+    if (answered) return;
+    const { data: who } = await db.from("contacts")
+      .select("full_name, phone").eq("id", contactId).maybeSingle();
+    await pushToTeam(teamId, {
+      title: who?.full_name || prettyPhone(who?.phone ?? from),
+      body: readable.slice(0, 140),
+      url: `/c/${threadId}`,
+      tag: threadId,
+      conversationId: threadId,
+      actions: CLAIM_ACTIONS,
+    });
   });
 
   // Empty TwiML: acknowledge without auto-replying. A human answers from the
-  // portal, and that reply carries their name.
+  // portal, and that reply carries their name. What the app says by itself
+  // about a visit is sent above, and recorded in the thread.
   return xml();
 }
 

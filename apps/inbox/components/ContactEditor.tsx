@@ -7,9 +7,9 @@ import { threadChanged } from "@/lib/refresh";
 const PARTIES: [string, string][] = [
   ["current_tenant", "Tenant"],
   ["prospect", "Prospective tenant"],
-  ["vendor", "Trade / contractor"],
+  ["vendor", "Vendor"],
   ["owner", "Owner"],
-  ["tech", "Our maintenance staff"],
+  ["tech", "Employee"],
   ["other", "Someone else"],
 ];
 

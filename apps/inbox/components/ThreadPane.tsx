@@ -16,6 +16,7 @@ import MessageMenu from "./MessageMenu";
 import Seen, { type Read } from "./Seen";
 import CategoryPicker from "./CategoryPicker";
 import OpenJobs, { type Job } from "./OpenJobs";
+import { partyLabel } from "@/lib/workers";
 import VendorJobs, { type VendorJob } from "./VendorJobs";
 import Bubble from "./Bubble";
 import ContactEditor from "./ContactEditor";
@@ -173,7 +174,7 @@ export default function ThreadPane(
   const homes = [...new Set((data.jobs ?? []).filter((j) => j.here).map((j) => j.where).filter(Boolean))];
   const jobHome = !prop && homes.length === 1 ? homes[0] : null;
   const party = contact?.party && contact.party !== "other"
-    ? contact.party.replace("_", " ") : null;
+    ? partyLabel(contact.party) : null;
 
   // The last thing THEY said, which is what a work order is about. The last
   // thing in the thread is as often our own reply, and a job summarised from
@@ -229,7 +230,7 @@ export default function ThreadPane(
           </button>
           <span className="sub">
             <CategoryPicker conversationId={convo.id} category={convo.category} />
-            {party && party !== "current tenant" && <span className="dim">{party}</span>}
+            {party && party !== "tenant" && <span className="dim">{party}</span>}
             {prop && (
               <span className="dim">
                 <span className="pdot" style={{ background: prop.color }} />

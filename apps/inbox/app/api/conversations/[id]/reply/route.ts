@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { reachFor } from "@/lib/reachable";
 import { sendEmailChecked } from "@/lib/notify";
 import { logJob } from "@/lib/job-log";
+import { askedAbout, loadVisit } from "@/lib/visit-flow";
+import { asks } from "@/lib/visit-talk";
 import { supabaseServer, requireStaff } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { twilioClient, publicBase, toMsgStatus } from "@/lib/twilio";
@@ -196,6 +198,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (job) {
       await logJob(db, job.id, "tenant_told", text || "Sent a picture",
         { staffId: staff.id, name: staff.full_name });
+      /* "Reply 1 to confirm" only means something if we know what was asked. */
+      if (channel === "sms" && asks(text)) {
+        const visit = await loadVisit(db, job.id).catch(() => null);
+        if (visit) await askedAbout(db, visit);
+      }
     }
   }
 

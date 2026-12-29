@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { publicBase } from "@/lib/twilio";
 import { textVendor } from "@/lib/text-vendor";
 import { logJob } from "@/lib/job-log";
+import { linkLine } from "@/lib/workers";
 import { jobTitle, jobWords } from "@/lib/desk";
 import { pushToStaff } from "@/lib/push";
 import { jobsLink, openWorkOrder, dueLabel } from "@/lib/dispatch";
@@ -73,7 +74,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
   if (toKind === "contact" && toId) {
     const { data: person } = await db
-      .from("contacts").select("id, full_name, phone").eq("id", toId).single();
+      .from("contacts").select("id, full_name, phone, party").eq("id", toId).single();
     assignee = person?.full_name || "the vendor";
 
     // Told, not just recorded. A job assigned to someone who does not know
@@ -82,13 +83,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (person?.phone) {
       const link = await jobsLink(db, person.id, publicBase(req));
       const text = [
-        `Larabee Homes — job for you:`,
+        `Larabee Homes: new work order`,
         ``,
         jobTitle(msg.body, msg.body),
         jobWords(msg.body, msg.body) ?? "",
         dueAt ? `\n${dueLabel(dueAt)}` : "",
         note?.trim() ? `\n${note.trim()}` : "",
-        link ? `\nYour open jobs: ${link}` : "",
+        link ? `\n${linkLine(person.party, link)}` : "",
       ].filter((x, i, all) => i < 2 || x !== all[i - 1]).join("\n").trim();
 
       const sent = await textVendor(db, {

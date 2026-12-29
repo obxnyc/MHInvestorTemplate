@@ -2566,3 +2566,33 @@ was there before it**: the vendor list stays while a new vendor is typed.
 `retitle` in `lib/desk.ts` puts the reported title and words in the detail and
 the change in the history. Writing `summary` alone does nothing on a Rent
 Manager request, because `jobTitle` reads the title out of the email first.
+
+**An employee is not a vendor.** The people we send work to are `contacts` of
+two kinds: `vendor` (an outside company, who invoices) and `tech`, shown as
+**Employee**, who never sees the word invoice in a text or on their page. Both
+are `WORKERS` in `lib/workers.ts`; ask for that list, never for `vendor` alone.
+
+**More than one person on a work order** (082, `work_order_helpers`).
+`assigned_vendor` stays the main person; anybody else is a row beside them with
+a link of their own, so what they send is under their own name. Every route a
+link opens asks `onJob`.
+
+**What the app texts by itself, and nothing else** (083, `lib/visit-flow.ts`).
+The owner asked for these on 29 December 2026: a reminder 45 minutes before a
+visit to the tenant and to everybody going; word to everybody going that a
+visit is off; and the texts that settle a new time. Every other text is still
+pressed by a person. The visit text ends "Reply 1 to confirm, or 2 to cancel
+this visit", then why (1 gone, 2 another time, 3 something else), then a link
+to choose a five-hour window. **Nothing is scheduled until the person going or
+the office confirms the window**, and the app never closes a repair because a
+tenant said it is gone. An answer is read against the LAST question asked, and
+anything unclear changes nothing and is a message for a person.
+
+NUMBERS, never the word cancel: CANCEL, END, QUIT and STOP make the carrier
+block every later text to that tenant. If somebody types it anyway the visit
+still comes off, and the office is told to call.
+
+A visit's reminder is claimed in `visit_texts` before it is sent, keyed on the
+visit's own time, so a moved visit is reminded again. `visit-flow-check.mjs`
+runs the whole exchange through the real routes with a stand-in carrier
+(`fake-twilio.cjs`); how to start it is at the top of the file.

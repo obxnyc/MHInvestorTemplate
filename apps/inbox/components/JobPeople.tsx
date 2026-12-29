@@ -40,7 +40,7 @@ export function PersonPick(
     </label>
   );
   const about = (v: DeskVendor, why: string) =>
-    [v.company && v.company !== v.name ? v.company : null, why,
+    [v.employee ? "Employee" : v.company && v.company !== v.name ? v.company : null, why,
       v.canText ? null : "no mobile number"].filter(Boolean).join(", ");
 
   return (
@@ -49,8 +49,8 @@ export function PersonPick(
       {!offers.length && label && (
         <p className="pickhint">No vendor on file for {label.toLowerCase()}.</p>
       )}
-      {/* Whoever is chosen is always on show, wherever they came from. */}
-      {rest.filter((v) => everyone || value === `contact:${v.id}`).map((v) => row(`contact:${v.id}`, v.name,
+      {/* Our own people, and whoever is chosen, are always on show. */}
+      {rest.filter((v) => everyone || v.employee || value === `contact:${v.id}`).map((v) => row(`contact:${v.id}`, v.name,
         about(v, v.trades.map((t) => trades.find((x) => x.id === t)?.label).filter(Boolean).join(", "))))}
       {everyone && staff.map((s) => row(`staff:${s.id}`, s.name, s.sub))}
 
@@ -69,11 +69,30 @@ export function PersonPick(
       ) : (
         <div className="pickmore">
           <button type="button" className="linkbtn" onClick={() => setAdding(true)}>
-            + Add vendor
+            + Add employee or vendor
           </button>
         </div>
       )}
     </div>
+  );
+}
+
+/** One of ours, or an outside company. */
+export function Kind(
+  { value, onChange }: { value: boolean | null; onChange: (employee: boolean) => void },
+) {
+  return (
+    <fieldset className="kindpick">
+      <legend>Employee or vendor?</legend>
+      {([[true, "Employee", "Works for you. Not asked for invoices."],
+         [false, "Vendor", "Outside company. Can send invoices."]] as const).map(([v, name, why]) => (
+        <label key={name} className={`pickrow${value === v ? " on" : ""}`}>
+          <input type="radio" name="kind" checked={value === v} onChange={() => onChange(v)} />
+          <span className="pickname">{name}</span>
+          <span className="pickwhy">{why}</span>
+        </label>
+      ))}
+    </fieldset>
   );
 }
 
@@ -84,6 +103,8 @@ function AddPerson(
   },
 ) {
   const [name, setName] = useState("");
+  /* Asked, not assumed: an employee must never be asked for an invoice. */
+  const [employee, setEmployee] = useState<boolean | null>(null);
   const [company, setCompany] = useState("");
   const [phone, setPhone] = useState("");
   const [trade, setTrade] = useState(tradeId);
@@ -95,7 +116,7 @@ function AddPerson(
     setBusy(true); setProblem(null);
     const res = await fetch("/api/people/vendor", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fullName: name, company, phone, preferred: first,
+      body: JSON.stringify({ fullName: name, employee, company: employee ? "" : company, phone, preferred: first,
                              trades: trade ? [trade] : [], markets: [] }),
     }).catch(() => null);
     const out = await res?.json().catch(() => ({})) ?? {};
@@ -108,17 +129,20 @@ function AddPerson(
   return (
     <div className="addwho">
       <div className="addhead">
-        <b>New vendor</b>
+        <b>New person</b>
         <button type="button" className="linkbtn" disabled={busy} onClick={onCancel}>
-          Back to vendor list
+          Back to the people list
         </button>
       </div>
+      <Kind value={employee} onChange={setEmployee} />
       <label>Name
-        <input value={name} autoFocus onChange={(e) => setName(e.target.value)} />
+        <input value={name} onChange={(e) => setName(e.target.value)} />
       </label>
-      <label>Company <span className="opt">(optional)</span>
-        <input value={company} onChange={(e) => setCompany(e.target.value)} />
-      </label>
+      {!employee && (
+        <label>Company <span className="opt">(optional)</span>
+          <input value={company} onChange={(e) => setCompany(e.target.value)} />
+        </label>
+      )}
       <label>Mobile number <span className="opt">(needed to text them)</span>
         <input type="tel" value={phone} placeholder="(252) 555-0142"
                onChange={(e) => setPhone(e.target.value)} />
@@ -131,11 +155,11 @@ function AddPerson(
       </label>
       <label className="tickline">
         <input type="checkbox" checked={first} onChange={(e) => setFirst(e.target.checked)} />
-        Preferred vendor for this trade
+        Preferred for this trade
       </label>
       {problem && <p className="err">{problem}</p>}
       <div className="stepacts">
-        <button type="button" className="btn pri" disabled={busy || !name.trim() || !trade}
+        <button type="button" className="btn pri" disabled={busy || !name.trim() || !trade || employee === null}
                 onClick={() => void save()}>{busy ? "Saving…" : "Save"}</button>
         <button type="button" className="btn" disabled={busy} onClick={onCancel}>Cancel</button>
       </div>

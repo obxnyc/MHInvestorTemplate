@@ -1,12 +1,13 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { visitSaid } from "@/lib/visit-talk";
 import { DayTime, toInstant } from "@/components/JobPeople";
 
 /** "When are you going?", answered by the person going, from their own link.
  *  The office sees it on the repair and is told. */
 export default function JobWhen(
-  { token, jobId, going }: { token: string; jobId: string; going: string | null },
+  { token, jobId, going, until }: { token: string; jobId: string; going: string | null; until: string | null },
 ) {
   const router = useRouter();
   const [changing, setChanging] = useState(false);
@@ -19,9 +20,7 @@ export default function JobWhen(
   if (going && !changing) {
     return (
       <p className="jobwhen">
-        You&rsquo;re going <b>{new Date(going).toLocaleString("en-US", {
-          timeZone: "America/New_York", weekday: "long", month: "short", day: "numeric",
-          hour: "numeric", minute: "2-digit" })}</b>{" "}
+        You are scheduled on <b>{visitSaid(going, until)}</b>{" "}
         <button type="button" className="linkbtn" onClick={() => setChanging(true)}>Change</button>
       </p>
     );

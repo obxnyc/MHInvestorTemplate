@@ -14,7 +14,7 @@ const bare = (s) => s.replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/[^\n]*/g, "");
 
 /* The real files, compiled side by side: desk.ts leans on two others. */
 const out = mkdtempSync(join(tmpdir(), "desk-"));
-for (const f of ["desk", "jobs", "intake-view", "prompts", "split"]) {
+for (const f of ["desk", "jobs", "intake-view", "prompts", "split", "visit-talk", "office-hours", "zone"]) {
   writeFileSync(join(out, `${f}.mjs`), ts.transpileModule(read(`lib/${f}.ts`), {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   }).outputText.replace(/from "\.\/([\w-]+)"/g, 'from "./$1.mjs"'));
@@ -212,17 +212,24 @@ const block = (name) => {
   throw new Error("unbalanced");
 };
 t("only the desk may move a job", () => /if \(!isDesk\(me\.role\)\) return no\(/.test(src));
-t("a vendor is texted from one place, and only when asked to be", () => {
+t("nobody is texted unless it was asked for, assigned or added", () => {
   const calls = src.split("await textVendor(").length - 1;
-  const before = block("assign").split("await textVendor(")[0];
-  return calls === 1 && /if \(wantsText\) \{[^}]*$/.test(before);
+  const guarded = ["assign", "add"].every((a) =>
+    /if \(wantsText\) \{(?:[^{}]|\{[^{}]*\})*$/.test(block(a).split("await textVendor(")[0]));
+  return calls === 2 && guarded;
+});
+t("somebody added is on it before they are texted, and off it if the text fails", () => {
+  const b = block("add");
+  return b.indexOf(".insert(") > 0 && b.indexOf(".insert(") < b.indexOf("await textVendor(")
+    && /if \(!sent\.ok\)[\s\S]*\.delete\(\)\.eq\("id", row\.id\)/.test(b);
 });
 t("the job is claimed before the text goes", () => {
   const b = block("assign");
   return b.indexOf("await claim") > 0 && b.indexOf("await claim") < b.indexOf("await textVendor(");
 });
 t("and put back when it does not go", () => /if \(!sent\.ok\)[\s\S]*update\(before\)/.test(block("assign")));
-t("nothing here deletes anything", () => !/\.delete\(/.test(src));
+t("the only thing taken away is who else is on it", () =>
+  src.split(".delete(").slice(0, -1).every((x) => /from\("work_order_helpers"\)$/.test(x)));
 t("combining refuses two different homes", () => /other\.unit_id !== job\.unit_id/.test(block("combine")));
 t("a split takes the first ticket before making the others, and puts it back if they fail", () => {
   const b = block("split"), took = b.indexOf('.eq("summary", job.summary)');
@@ -240,6 +247,17 @@ t("the thread offers the ticket that is there before a new one", () => {
 
 {
   const desk = bare(read("components/MaintenanceDesk.tsx")), panel = bare(read("components/JobPanel.tsx"));
+  t("every route a personal link opens asks who is on the work order",
+    () => ["complete", "invoice", "schedule", "note"].every((r) =>
+      /onJob\(db, [^)]*(?:\([^)]*\))?[^)]*, vendor\.id\)/.test(bare(read(`app/api/jobs/link/[token]/${r}/route.ts`)))));
+  t("an employee is never shown or allowed an invoice", () =>
+    /!isEmployee\(vendor\.party\) && \(\s*<InvoiceForm/.test(bare(read("app/jobs/[token]/page.tsx")))
+    && /isEmployee\(vendor\.party\)\) return/.test(bare(read("app/api/jobs/link/[token]/invoice/route.ts"))));
+  t("no text writes its own words around the link", () =>
+    ["app/api/jobs/[id]/step", "app/api/messages/[id]/work-order", "app/api/messages/[id]/forward"].every((f) => {
+      const src = bare(read(`${f}/route.ts`));
+      return /linkLine\(/.test(src) && !/invoices?:/.test(src) && !/open jobs/.test(src);
+    }));
   const form = "Subject: Issue from TWA: 9 Oak Ln\nIssue Title: Slow link In Ceiling\nDescription: Dripping by the hall light\nTenant: Pat Doe";
   const titled = D.retitle({ summary: "9 Oak Ln, 9 Oak Ln — Slow link In Ceiling", detail: form }, "Ceiling leak — hall");
   t("a corrected title is the one shown, over the email's own form",
@@ -270,6 +288,20 @@ t("the thread offers the ticket that is there before a new one", () => {
     () => /Boolean\(job\.vendorId \|\| job\.staffId\) && Boolean\(visitAt\(job\)\)/.test(panel));
   t("a form that is open says it is not saved", () => /className="unsaved"/.test(panel) && /\["been", "later", "done", "date"\]/.test(panel));
 }
+
+/* The tenant cancelled. It comes before every date, and nothing is scheduled
+   until a window is confirmed. */
+const off = (o, step, extra = {}) => D.nextStep(job({ ...David, status: "assigned", assignedAt: at(-1), ask: { step, at: at(-2), from: null, to: null, ...o }, ...extra }), NOW);
+t("a window asked for waits on us, and says which", () => { const s = off({ from: "2026-12-31T18:00:00Z", to: "2026-12-31T23:00:00Z" }, "proposed");
+  return s.tab === "you" && s.need === "window" && s.say === "Confirm Thursday, December 31, 1:00 PM to 6:00 PM"; });
+t("a repair the tenant says is gone is closed by the office", () => off({}, "gone").need === "gone");
+t("cancelled with no reason given is a call to make", () => off({}, "why").need === "call" && off({}, "other").need === "call");
+t("a tenant choosing a time is waited for, for a day", () => off({}, "window").tab === "waiting" && off({ at: at(-30) }, "window").tab === "you");
+t("a visit back on the schedule ends all of it", () => off({}, "other", { status: "scheduled", scheduledFor: at(24) }).tab === "waiting");
+t("a five-hour window is not missed in the middle of it", () =>
+  D.nextStep(job({ ...David, status: "scheduled", scheduledFor: at(-4.5), visitEndsAt: at(0.5) }), NOW).tab === "waiting"
+  && D.nextStep(job({ ...David, status: "scheduled", scheduledFor: at(-10), visitEndsAt: at(-5) }), NOW).need === "check");
+t("an email is not asked for a number", () => !/Reply 1/.test(D.tenantDraft(job({ ...David, status: "scheduled", scheduledFor: at(24) }), "Tammy", false)));
 
 for (const [n, ok] of checks) console.log(`${ok ? "  ok " : "FAIL "} ${n}`);
 const bad = checks.filter(([, ok]) => !ok).length;

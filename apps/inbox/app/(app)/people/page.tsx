@@ -1,3 +1,4 @@
+import { WORKERS } from "@/lib/workers";
 import { requireStaff, supabaseServer } from "@/lib/supabase-server";
 import { redirect } from "next/navigation";
 import { prettyPhone } from "@/lib/format";
@@ -19,7 +20,7 @@ export default async function People(
     supabase.from("staff").select("id, full_name, role, forward_to, active, created_at, hidden_areas")
       .order("full_name"),
     supabase.from("contacts").select("id, full_name, phone")
-      .eq("party", "vendor").order("full_name"),
+      .in("party", WORKERS).order("full_name"),
     // Only an admin can read these at all, so for anyone else the count comes
     // back null and the tab is not offered.
     supabase.from("access_requests").select("id", { count: "exact", head: true })

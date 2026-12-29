@@ -116,7 +116,7 @@ export default function MaintenanceDesk({ initialJob }: { initialJob: string | n
   const { hits: kept, close } = find(needle,
     rows.filter((r) => !trade || tradeOf(r.job) === trade), ({ job: j }) => ({
       place: [j.where],
-      words: [jobTitle(j.summary, j.detail), jobWords(j.summary, j.detail), j.tenant?.name, j.who,
+      words: [jobTitle(j.summary, j.detail), jobWords(j.summary, j.detail), j.tenant?.name, j.who, ...j.helpers.map((h) => h.name),
         j.finding, j.where ? null : j.placeHint, tradeOf(j), kind.get(tradeOf(j) ?? "")],
       phone: [j.tenant?.phone],
     }));
@@ -202,7 +202,8 @@ export default function MaintenanceDesk({ initialJob }: { initialJob: string | n
                     {[job.where, job.tenant?.name].filter(Boolean).join(" · ") || "No address yet"}
                   </span>
                   <span className="drfoot">
-                    <span className={`drstep t-${step.tab}`}>{step.say}</span>
+                    <span className={`drstep t-${step.tab}`}>{step.say}{step.tab !== "done" && job.helpers.length > 0
+                      && `, with ${job.helpers.map((h) => h.name).join(", ")}`}</span>
                     <span className="drwhen">
                       {timeAgo(step.tab === "done" ? job.completedAt ?? job.createdAt : job.createdAt)}
                     </span>

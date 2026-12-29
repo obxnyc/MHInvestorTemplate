@@ -278,7 +278,7 @@ const isStandIn = (phone: string | null) => !/^\+\d{8,15}$/.test(phone ?? "");
 /** Whether the contact holding this number is this tenant. Two people in one
  *  home share a phone, and a vendor can rent from us: neither is joined. */
 const joinable = (c: { full_name: string | null; party: string | null; rm_tenant_id: number | null }, name: string | null) =>
-  c.rm_tenant_id === null && c.party !== "vendor" && (!c.full_name?.trim() || samePerson(c.full_name, name));
+  c.rm_tenant_id === null && c.party !== "vendor" && c.party !== "tech" && (!c.full_name?.trim() || samePerson(c.full_name, name));
 
 /**
  * Bring the tenant roster across and attach each person to their unit.

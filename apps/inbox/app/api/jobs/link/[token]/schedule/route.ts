@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { pushToTeam } from "@/lib/push";
 import { logJob } from "@/lib/job-log";
+import { onJob } from "@/lib/on-job";
 import { jobTitle } from "@/lib/desk";
+import { OFF } from "@/lib/visit-talk";
 
 export const runtime = "nodejs";
 
@@ -30,10 +32,20 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     return NextResponse.json({ error: "Pick a day and time that is still to come." }, { status: 400 });
   }
 
+  if (!(await onJob(db, String(jobId ?? ""), vendor.id))) return missing;
+
+  /* The tenant cancelled. "Dana or we need to confirm that window or nothing
+     gets scheduled" -- so not with a time of our own either. */
+  const { data: ask } = await db.from("visit_requests").select("step")
+    .eq("work_order_id", String(jobId)).in("step", OFF).maybeSingle();
+  if (ask) {
+    return NextResponse.json({ error: "The tenant cancelled this visit. Please call the office before going." }, { status: 409 });
+  }
+
   const iso = new Date(at).toISOString();
   const { data: job, error } = await db.from("work_orders")
     .update({ scheduled_for: iso, follow_up_at: null, status: "scheduled" })
-    .eq("id", String(jobId ?? "")).eq("assigned_vendor", vendor.id)
+    .eq("id", String(jobId ?? ""))
     .in("status", ["new", "assigned", "accepted", "scheduled", "in_progress", "needs_parts"])
     .select("id, summary, detail, conversation_id").maybeSingle();
   if (error) {

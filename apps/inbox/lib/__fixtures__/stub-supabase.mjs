@@ -176,7 +176,7 @@ const CALLS = [
 
 /** A work order with every column the maintenance screen asks for. */
 const WO = (o) => ({ detail: null, trade_id: null, assigned_vendor: null, assigned_tech: null,
-  scheduled_for: null, due_at: null, follow_up_at: null, finding: null, completed_at: null, cost_cents: null, invoice_ref: null, source_message: null,
+  scheduled_for: null, visit_ends_at: null, visit_reminders: true, due_at: null, follow_up_at: null, finding: null, completed_at: null, cost_cents: null, invoice_ref: null, source_message: null,
   reported_photos: [], completion_photos: [], completion_waiver: null, ...o });
 
 const TABLES = {
@@ -242,6 +242,12 @@ const TABLES = {
     WO({ id: "w9", conversation_id: null, unit_id: "u1", summary: "Furnace will not light",
       urgency: 1, status: "done", assigned_vendor: "vn1", trade_id: "hvac", cost_cents: 31500,
       completed_at: iso(now - 60 * 24 * 3600e3), created_at: iso(now - 61 * 24 * 3600e3) }),
+  ],
+  /* One shared, so "only the main person's" and "everybody's" differ. */
+  visit_requests: [], visit_texts: [],
+  work_order_helpers: [
+    { id: "wh1", work_order_id: "w2", contact_id: "vn1", staff_id: null, added_by: DESK,
+      added_at: iso(now - 864e5), texted_at: iso(now - 864e5) },
   ],
   work_order_events: [
     { id: "we1", work_order_id: "w2", at: iso(now - 5 * 24 * 3600e3), by_staff: DESK,
@@ -482,7 +488,7 @@ const TABLES = {
     /* A REQUEST FROM RENT MANAGER: no number, no email, and a stand-in in
        the phone column. There is nowhere for a reply to go, and the whole
        question is whether the screen says so before somebody types. */
-    { id: "ct3", phone: "email:rm:issue:251", full_name: "Marie Dossantos",
+    { id: "ct3", phone: "email:rm:issue:251", jobs_seen_at: null, full_name: "Marie Dossantos",
       party: "current_tenant", language: null, unit_id: null, units: null,
       email: null },
     { id: "ct2", phone: "+19105550114", full_name: "Nora Penfield",
@@ -492,12 +498,17 @@ const TABLES = {
        one does not, because only the first can be texted. */
     { id: "vn1", phone: "+12525550161", full_name: "Theo Marsh", party: "vendor",
       company: "Marsh Heating and Air", language: null, unit_id: null, units: null, email: null,
-      notes: null, preferred: true, insured_until: null, jobs_token: "v".repeat(40),
+      notes: null, preferred: true, insured_until: null, jobs_token: "v".repeat(40), jobs_seen_at: null,
       vendor_trades: [{ trade_id: "hvac" }], vendor_markets: [] },
     { id: "vn2", phone: "none:7c1", full_name: "Ruth Alder", party: "vendor",
       company: null, language: null, unit_id: null, units: null, email: null,
-      notes: null, preferred: false, insured_until: null, jobs_token: null,
+      notes: null, preferred: false, insured_until: null, jobs_token: null, jobs_seen_at: null,
       vendor_trades: [{ trade_id: "plumbing" }], vendor_markets: [] },
+    // One of ours: sent work the same way, never asked for an invoice.
+    { id: "vn3", phone: "+12525550177", full_name: "Owen Pratt", party: "tech",
+      company: null, language: null, unit_id: null, units: null, email: null,
+      notes: null, preferred: false, insured_until: null, jobs_token: "e".repeat(40), jobs_seen_at: null,
+      vendor_trades: [{ trade_id: "handyman" }], vendor_markets: [] },
   ],
   conversations: [
     { id: "cv1", contact_id: "ct1", category: "general", source: "sms", status: "open",
@@ -828,6 +839,10 @@ createServer((req, res) => {
           message: `relation "public.${table}" does not exist`,
           hint: null, details: null });
       }
+      /* The key is what stops a reminder going twice. */
+      if (table === "visit_texts" && made.some((r) => TABLES.visit_texts.some((x) => x.key === r.key))) {
+        return send(409, { code: "23505", message: "duplicate key value", hint: null, details: null });
+      }
       /* An upsert replaces (or, with ignore-duplicates, skips) the row its
          on_conflict columns name -- appending it made a second settings row,
          and `maybeSingle` on two rows is an error the real database never gives. */
@@ -869,8 +884,9 @@ createServer((req, res) => {
       }
       return false;
     };
+    const gone = (TABLES[table] ?? []).filter((r) => !keep(r));
     TABLES[table] = (TABLES[table] ?? []).filter(keep);
-    return send(204, {});
+    return /return=representation/.test(req.headers.prefer ?? "") ? send(200, gone) : send(204, {});
   }
 
   if (req.method === "PATCH" && url.pathname.startsWith("/rest/v1/")) {
@@ -891,7 +907,19 @@ createServer((req, res) => {
             match = false; break;
           }
         }
-        if (match) { Object.assign(row, patch); hit.push(row); }
+        if (match) {
+          const was = { ...row };
+          Object.assign(row, patch); hit.push(row);
+          /* The trigger in 083: a visit that moves loses its window, and one
+             that is scheduled or finished settles what was being asked. */
+          if (table === "work_orders") {
+            if (row.scheduled_for !== was.scheduled_for && row.visit_ends_at === was.visit_ends_at) row.visit_ends_at = null;
+            if ((row.scheduled_for && row.scheduled_for !== was.scheduled_for)
+                || (row.status !== was.status && ["done", "cancelled", "in_progress", "needs_parts"].includes(row.status))) {
+              for (const q of TABLES.visit_requests) if (q.work_order_id === row.id) q.step = "settled";
+            }
+          }
+        }
       }
       const accept = req.headers.accept ?? "";
       return send(200, accept.includes("vnd.pgrst.object") ? (hit[0] ?? null) : hit);
@@ -924,6 +952,11 @@ createServer((req, res) => {
          matched every shift, the first one came back -- a shift that ended
          hours ago -- and the context line the whole feature exists for was
          never exercised. */
+      const edge = k === "scheduled_for" && /^(gte|lte)\.(.*)$/.exec(v);
+      if (edge) {
+        rows = rows.filter((r) => r[k] && (edge[1] === "gte" ? Date.parse(r[k]) >= Date.parse(edge[2]) : Date.parse(r[k]) <= Date.parse(edge[2])));
+        continue;
+      }
       const isNull = /^is\.null$/.test(v);
       const isNotNull = /^not\.is\.null$/.test(v);
       if (isNull || isNotNull) {
@@ -972,6 +1005,12 @@ createServer((req, res) => {
           || (got === true && want === "true") || (got === false && want === "false");
       });
     }
+    /* "The last question asked" is an order and a limit, and without it the
+       first row stood in for the last. */
+    if (table === "visit_requests" && url.searchParams.get("order")?.startsWith("asked_at.desc")) {
+      rows = [...rows].sort((a, b) => Date.parse(b.asked_at) - Date.parse(a.asked_at)).slice(0, Number(url.searchParams.get("limit") ?? 1e9));
+    }
+    if (table === "conversations" && url.searchParams.get("limit") === "1") rows = rows.slice(0, 1);
     // PostgREST answers a `.single()` with an object; supabase-js asks for it
     // with this header, so honouring it is what stops pages throwing.
     /* EMBEDS. PostgREST returns a joined row under the alias asked for, and
@@ -985,6 +1024,7 @@ createServer((req, res) => {
        not spell `dm_threads`, and a stand-in that guesses wrong is a stand-in
        that lies in a new place. */
     const EMBEDS = {
+      work_order_helpers: { contacts: ["contact_id", "contacts"], staff: ["staff_id", "staff"] },
       dm_members: { thread: ["thread_id", "dm_threads"] },
       shifts: { properties: ["property_id", "properties"] },
       properties: { owners: ["owner_id", "owners"] },
