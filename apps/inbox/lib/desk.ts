@@ -14,6 +14,9 @@ import { readIntake } from "./intake-view";
 
 /** What a duplicate's history says once it is combined, now and before the
  *  wording changed. */
+/** How the history says a title was changed. */
+export const RETITLED = "Title changed";
+
 export const COMBINED = ["Duplicate. Combined with another work order.",
   "Same repair as another ticket. Combined with it."];
 
@@ -112,6 +115,26 @@ export function jobWords(summary: string, detail?: string | null): string | null
     .exec(raw);
   const said = unescapeHtml((m?.[1] ?? "").replace(/\s+/g, " ").trim());
   return said || null;
+}
+
+/**
+ * A new title, with what was reported kept whole beneath it.
+ *
+ * "Slow link In Ceiling" is a leak. The title is the office's to correct; the
+ * tenant's words are not. A title read out of the email's own form would win
+ * over whatever was typed, so the form becomes the words it carried, and the
+ * first title is kept with them. `kept` is a title already changed once: the
+ * original is in there already.
+ */
+export function retitle(
+  j: Pick<DeskJob, "summary" | "detail">, typed: string, kept = false,
+): { summary: string; detail: string | null } {
+  const was = jobTitle(j.summary, j.detail);
+  const words = jobWords(j.summary, j.detail);
+  // A spaced dash is how an address is told from a title in a stored subject.
+  const summary = typed.replace(/\s+/g, " ").replace(/ [\u2014\u2013] /g, " - ").trim();
+  const said = words?.toLowerCase().includes(was.toLowerCase());
+  return { summary, detail: kept || said ? words : [words && !/[.!?]$/.test(was) ? `${was}.` : was, words].filter(Boolean).join("\n") };
 }
 
 /** Urgency as shown. A person's choice stands; otherwise the words can only

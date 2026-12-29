@@ -7,7 +7,7 @@ import { pushToStaff } from "@/lib/push";
 import { jobsLink } from "@/lib/dispatch";
 import { textVendor } from "@/lib/text-vendor";
 import { logJob } from "@/lib/job-log";
-import { COMBINED, jobTitle, jobWords } from "@/lib/desk";
+import { COMBINED, jobTitle, jobWords, RETITLED, retitle } from "@/lib/desk";
 import { urgencyFromText } from "@/lib/jobs";
 import { KEPT_WHOLE } from "@/lib/split";
 
@@ -411,6 +411,25 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       await logJob(db, id, "place",
         `Address set to ${[...new Set([property, unit.label].filter(Boolean))].join(" · ")}`, by);
       return ok({ said: "Address saved." });
+    }
+
+    case "title": {
+      const typed = text("title");
+      if (typed.length < 3) return no("Enter a title.");
+      if (typed.length > 120) return no("Keep the title under 120 characters.");
+      const was = jobTitle(job.summary, job.detail);
+      const { data: before, error: beforeError } = await db.from("work_order_events").select("id")
+        .eq("work_order_id", id).like("body", `${RETITLED}%`).limit(1);
+      if (beforeError) return no(beforeError.message, 500);
+      const next = retitle(job, typed, Boolean(before?.length));
+      if (next.summary === was) return ok({ said: "Title unchanged." });
+      if (jobTitle(next.summary, next.detail) !== next.summary) return no("Please word the title differently.");
+      const { data: took, error } = await db.from("work_orders").update(next)
+        .eq("id", id).eq("summary", job.summary).select("id");
+      if (error) return no(error.message, 500);
+      if (!took?.length) return no("This work order was just updated by someone else. Please review it again.", 409);
+      await logJob(db, id, "note", `${RETITLED} from "${was}" to "${next.summary}"`, by);
+      return ok({ said: "Title saved." });
     }
 
     case "urgency": {

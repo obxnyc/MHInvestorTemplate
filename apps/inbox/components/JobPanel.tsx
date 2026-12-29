@@ -10,6 +10,7 @@ import { KEPT_WHOLE, problemsIn } from "@/lib/split";
 import type { DeskRow } from "@/app/api/maintenance/route";
 import { TABS, type Desk } from "@/components/MaintenanceDesk";
 import { DayTime, PersonPick, dayOf, toInstant } from "@/components/JobPeople";
+import HomeSearch from "@/components/HomeSearch";
 import PlaceNeeded from "@/components/PlaceNeeded";
 import SplitJob from "@/components/SplitJob";
 import Attachment from "@/components/Attachment";
@@ -50,6 +51,8 @@ export default function JobPanel(
   },
 ) {
   const [detail, setDetail] = useState<Detail | null>(null);
+  /** The title being typed, or null when it is not being changed. */
+  const [titling, setTitling] = useState<string | null>(null);
   const [lost, setLost] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>(start(step));
   const [said, setSaid] = useState<string | null>(null);
@@ -158,7 +161,26 @@ export default function JobPanel(
           &lsaquo;
         </button>
         <div className="jpname">
-          <h2>{title}</h2>
+          {titling === null ? (
+            <h2>
+              {title}
+              {!shut && desk.canEdit && (
+                <button type="button" className="linkbtn" onClick={() => setTitling(title)}>Edit title</button>
+              )}
+            </h2>
+          ) : (
+            <form className="jptitle" onSubmit={async (e) => {
+              e.preventDefault();
+              if (await act({ action: "title", title: titling })) setTitling(null);
+            }}>
+              <input value={titling} aria-label="Work order title" maxLength={120} autoFocus required
+                     onChange={(e) => setTitling(e.target.value)}
+                     onKeyDown={(e) => { if (e.key === "Escape") setTitling(null); }} />
+              <button className="btn pri" disabled={busy || !titling.trim()}>Save title</button>
+              <button type="button" className="btn" onClick={() => setTitling(null)}>Cancel</button>
+              <small>The original report stays on record below.</small>
+            </form>
+          )}
           <p>
             {job.where ?? "Address not set"}
             {job.tenant?.name ? ` · ${job.tenant.name}` : ""}
@@ -847,17 +869,10 @@ function Sentence(
 
 /** A job raised by hand has no conversation to file, so the home is picked. */
 function PickHome({ busy, onPick }: { busy: boolean; onPick: (id: string) => void }) {
-  const [units, setUnits] = useState<{ id: string; label: string }[]>([]);
   const [id, setId] = useState("");
-  useEffect(() => {
-    fetch("/api/units").then((r) => r.json()).then((d) => setUnits(d.units ?? [])).catch(() => {});
-  }, []);
   return (
     <>
-      <select value={id} aria-label="Home" onChange={(e) => setId(e.target.value)}>
-        <option value="">Select a home…</option>
-        {units.map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
-      </select>
+      <HomeSearch value={id} onChange={setId} />
       <div className="stepacts">
         <button type="button" className="btn pri" disabled={busy || !id} onClick={() => onPick(id)}>Save</button>
       </div>

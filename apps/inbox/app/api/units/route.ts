@@ -10,16 +10,20 @@ export async function GET() {
   if (!staff) return NextResponse.json({ error: "not signed in" }, { status: 401 });
 
   const supabase = await supabaseServer();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("units")
     .select("id, label, properties(name)")
     .order("label");
 
+  /* An empty list would read as "no homes on file". */
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
   return NextResponse.json({
     units: (data ?? []).map((u) => ({
       id: u.id,
-      label: [(u.properties as unknown as { name: string } | null)?.name, u.label]
-        .filter(Boolean).join(" · "),
+      // A single house is a property and a unit with the same name.
+      label: [...new Set([(u.properties as unknown as { name: string } | null)?.name, u.label]
+        .filter(Boolean))].join(" · "),
     })),
   });
 }

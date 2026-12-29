@@ -240,6 +240,26 @@ t("the thread offers the ticket that is there before a new one", () => {
 
 {
   const desk = bare(read("components/MaintenanceDesk.tsx")), panel = bare(read("components/JobPanel.tsx"));
+  const form = "Subject: Issue from TWA: 9 Oak Ln\nIssue Title: Slow link In Ceiling\nDescription: Dripping by the hall light\nTenant: Pat Doe";
+  const titled = D.retitle({ summary: "9 Oak Ln, 9 Oak Ln — Slow link In Ceiling", detail: form }, "Ceiling leak — hall");
+  t("a corrected title is the one shown, over the email's own form",
+    () => D.jobTitle(titled.summary, titled.detail) === "Ceiling leak - hall");
+  t("and what the tenant reported is still there, title and all",
+    () => /Slow link In Ceiling/.test(titled.detail) && /Dripping by the hall light/.test(titled.detail));
+  t("changed twice, the first correction is not filed as the tenant's words", () => {
+    const again = D.retitle(titled, "Roof leak", true);
+    return again.detail === titled.detail;
+  });
+  t("a request with no description keeps its title as the words",
+    () => D.retitle({ summary: "Slow link In Ceiling", detail: null }, "Ceiling leak").detail === "Slow link In Ceiling");
+  const people = bare(read("components/JobPeople.tsx"));
+  t("adding a vendor never hides the people already on file",
+    () => !/!adding/.test(people) && /onClick=\{\(\) => setAdding\(false\)\}/.test(people));
+  t("a home is typed and pressed, never chosen by a letter",
+    () => ["NewJob", "JobPanel", "ContactEditor"].every((f) => {
+      const src = bare(read(`components/${f}.tsx`));
+      return /<HomeSearch/.test(src) && !/api\/units/.test(src);
+    }));
   t("a combined duplicate does not read as a repair that was called off",
     () => D.nextStep(job({ status: "cancelled", duplicate: true }), NOW).say === "Duplicate, combined"
        && D.nextStep(job({ status: "cancelled" }), NOW).say === "Cancelled"

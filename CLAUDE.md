@@ -2553,3 +2553,16 @@ A menu with one page left for somebody is shown as that page by its own name,
 so **Tenants reads "Leasing" until Collections or Evictions is on main**. On a
 phone a tap on a heading opens its menu; with a mouse, hovering opens it and a
 click goes to the first page.
+
+**A home is typed, never picked from a long list.** The work order form had a
+browser list of every address; typing "Tiff" in it jumped to the first T and
+looked chosen, so the repair was about to go on The Retreat (29 December 2026).
+`HomeSearch` is the one way to choose a home: type, press the match, and it
+shows as chosen with Change beside it. Open work orders already at that home
+are listed under it. Likewise **a form opened by mistake never takes away what
+was there before it**: the vendor list stays while a new vendor is typed.
+
+**A work order's title is the office's to correct; what was reported is not.**
+`retitle` in `lib/desk.ts` puts the reported title and words in the detail and
+the change in the history. Writing `summary` alone does nothing on a Rent
+Manager request, because `jobTitle` reads the title out of the email first.
