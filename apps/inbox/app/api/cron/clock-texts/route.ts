@@ -8,6 +8,7 @@ import { worked } from "@/lib/shift";
 import { loadSetup, loadTextSettings, asPerson } from "@/lib/crew-data";
 import { alertOwners } from "@/lib/alert-owner";
 import { forgotText } from "@/lib/integrity";
+import { chaseQuiet } from "@/lib/visit-flow";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -74,6 +75,10 @@ export async function GET(req: Request) {
       await alertOwners(`out:${c.shiftId}`, forgotText(names.get(c.staffId) ?? "Somebody", when, link), link);
     }
   }
+
+  /* A tenant who has not answered about a visit. Here because this timer runs
+     all day, and before the early returns, which are about the crew's texts. */
+  await chaseQuiet(db, base(req)).catch((e) => console.error("unanswered visits not chased", e));
 
   if (!settings.enabled) return NextResponse.json({ ok: true, off: true, closed: closed.length });
 

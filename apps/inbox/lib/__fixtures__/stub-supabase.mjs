@@ -145,7 +145,7 @@ const CALL = (o) => ({ direction: "inbound", missed: false, duration_seconds: nu
   notes: null, summary: null, follow_up: null, suggested_category: null, texted: null, language: null,
   contacts: null, answered: null, person: null, call_recordings: [], ...o });
 const CALLS = [
-  CALL({ id: "call1", created_at: iso(now - 3 * 60e3), category: "Emergency",
+  CALL({ id: "call1", line: "+12525550100", created_at: iso(now - 3 * 60e3), category: "Emergency",
     route_key: "emergency", answered_at: iso(now - 2 * 60e3),
     contacts: { phone: "+12525550144", full_name: "Marisol Ortega-Whitfield" },
     person: { full_name: "Hannah Pappas" } }),

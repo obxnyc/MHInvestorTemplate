@@ -11,7 +11,7 @@
  */
 import { urgencyFromText } from "./jobs";
 import { readIntake } from "./intake-view";
-import { placeSaid, say as visitWords, windowSaid, type TalkStep } from "./visit-talk";
+import { placeSaid, QUIET, say as visitWords, windowSaid, type TalkStep } from "./visit-talk";
 
 /** What a duplicate's history says once it is combined, now and before the
  *  wording changed. */
@@ -59,12 +59,21 @@ export type DeskJob = {
   /** The end of the arrival window, where the visit has one. */
   visitEndsAt?: string | null;
   /** Where the tenant has got to about the visit, once they have cancelled it. */
-  ask?: { step: TalkStep; at: string; from: string | null; to: string | null } | null;
+  ask?: { step: TalkStep; at: string; from: string | null; to: string | null;
+    /** The visit they were asked about, and whether anybody has confirmed it. */
+    visit?: string | null; confirmed?: boolean } | null;
 };
 
 /** A row of `visit_requests`, as the desk reads it. */
-export const askOf = (a?: { step: string; asked_at: string; want_from: string | null; want_to: string | null }): DeskJob["ask"] =>
-  a ? { step: a.step as TalkStep, at: a.asked_at, from: a.want_from, to: a.want_to } : null;
+export const askOf = (a?: { step: string; asked_at: string; want_from: string | null; want_to: string | null;
+  visit_at?: string | null; confirmed?: boolean }): DeskJob["ask"] =>
+  a ? { step: a.step as TalkStep, at: a.asked_at, from: a.want_from, to: a.want_to,
+    visit: a.visit_at ?? null, confirmed: a.confirmed === true } : null;
+
+/** Asked about the visit on the schedule: true, false, or null when never asked. */
+export const confirmedOf = (j: Pick<DeskJob, "ask" | "scheduledFor">): boolean | null =>
+  j.ask?.step === "confirm" && j.ask.visit && j.scheduledFor && Date.parse(j.ask.visit) === Date.parse(j.scheduledFor)
+    ? j.ask.confirmed === true : null;
 
 const DAY = 864e5;
 
@@ -201,7 +210,9 @@ export function tradeFromText(summary: string, detail?: string | null): string |
 export type Need =
   | "place" | "assign" | "date" | "check" | "follow" | "parts" | "wrap"
   /** A window to confirm, a repair the tenant says is gone, a tenant to call. */
-  | "window" | "gone" | "call" | null;
+  | "window" | "gone" | "call"
+  /** Asked about the visit, and no answer. */
+  | "unsure" | null;
 
 export type Step = {
   tab: "you" | "waiting" | "done";
@@ -262,8 +273,8 @@ export function nextStep(j: DeskJob, now = Date.now()): Step {
     if (step === "proposed" && from && to) return { tab: "you", need: "window", say: `Confirm ${windowSaid(from, to)}` };
     if (step === "gone") return { tab: "you", need: "gone", say: "Tenant says the issue no longer exists" };
     if (step === "window") {
-      return now - Date.parse(at) > DAY
-        ? { tab: "you", need: "call", say: "Tenant has not chosen a new time" }
+      return now - Date.parse(at) > QUIET
+        ? { tab: "you", need: "unsure", say: "Tenant has not chosen a new time" }
         : { tab: "waiting", need: null, say: "Awaiting a new time from the tenant" };
     }
     if (step === "why" || step === "other") return { tab: "you", need: "call", say: "Tenant cancelled the visit" };
@@ -284,9 +295,17 @@ export function nextStep(j: DeskJob, now = Date.now()): Step {
   const at = visitAt(j);
   const again = j.status === "in_progress";
   if (at) {
+    /* Asked, and no answer: two hours, or the visit itself, whichever comes
+       first. The visit stays on, and somebody has to call. */
+    const sure = confirmedOf(j);
+    if (sure === false && Date.parse(j.visitEndsAt ?? at) > now
+        && (now - Date.parse(j.ask!.at) > QUIET || Date.parse(at) - now < 3600e3)) {
+      return { tab: "you", need: "unsure", say: `Not confirmed. Call the tenant about ${day(at)}` };
+    }
     return missed(j, now)
       ? { tab: "you", need: "check", say: `Confirm ${again ? "return visit" : "visit"} by ${who}, ${day(at)}` }
-      : { tab: "waiting", need: null, say: `${who} ${again ? "returning" : "scheduled"} ${day(at)}` };
+      : { tab: "waiting", need: null, say: `${who} ${again ? "returning" : "scheduled"} ${day(at)}${
+        sure === null ? "" : sure ? ", confirmed" : ", not confirmed yet"}` };
   }
   if (j.status === "in_progress") {
     return { tab: "waiting", need: null, say: `${who} visited, work incomplete${ask}` };

@@ -4,7 +4,7 @@ import { cronKeyOk } from "@/lib/cron-key";
 import { prettyPhone } from "@/lib/format";
 import { logJob } from "@/lib/job-log";
 import { publicBase } from "@/lib/twilio";
-import { askedAbout, loadVisit, tellPerson, textTenant, type Visit } from "@/lib/visit-flow";
+import { askedAbout, loadVisit, tellPerson, textTenant, visitLink, type Visit } from "@/lib/visit-flow";
 import { firstName, reminderDue, say } from "@/lib/visit-talk";
 
 export const runtime = "nodejs";
@@ -54,21 +54,22 @@ export async function GET(req: Request) {
         : `The reminder to ${name} did NOT go through. Please call them.`, { name: "Automatic" });
     };
 
+    const { data: q } = await db.from("visit_requests").select("confirmed, visit_at").eq("work_order_id", id).maybeSingle();
+    const confirmed = Boolean(q?.confirmed && q.visit_at && Date.parse(q.visit_at) === Date.parse(v.from!));
+
     for (const p of v.people) {
       const now = on(await loadVisit(db, id));
       if (!now || now.from !== v.from) break;
       if (p.kind === "contact" && !p.phone) continue;
-      const text = say.remindCrew({ who: [], place: v.place, from: v.from!, to: v.to, tenant: v.tenant?.name ?? null,
+      const text = say.remindCrew({ who: [], place: v.place, from: v.from!, to: v.to, confirmed, tenant: v.tenant?.name ?? null,
         phone: v.tenant?.phone ? prettyPhone(v.tenant.phone) : null });
       await note(await once(v, p.id, text, () => tellPerson(db, v, p, text, base)), p.name ?? "the technician");
     }
 
     const now = on(await loadVisit(db, id));
     if (!now || now.from !== v.from || !now.tenant?.phone) continue;
-    const { data: q } = await db.from("visit_requests").select("confirmed, visit_at").eq("work_order_id", id).maybeSingle();
-    const confirmed = Boolean(q?.confirmed && q.visit_at && Date.parse(q.visit_at) === Date.parse(now.from!));
     const text = say.remindTenant({ who: now.people.map((p) => p.name), place: now.place, from: now.from!, to: now.to,
-      tenant: now.tenant.name, confirmed });
+      tenant: now.tenant.name, confirmed, link: await visitLink(db, now, base) });
     await note(await once(now, "tenant", text, async () => {
       const ok = await textTenant(db, now, text, base);
       if (ok) await askedAbout(db, now, confirmed);

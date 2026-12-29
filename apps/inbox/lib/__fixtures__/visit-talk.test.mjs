@@ -52,10 +52,27 @@ const base = { who: ["Marsh, Dale"], place: "12 Fern Ln", from: NINE, to: null }
 t("the first text, exactly", () => V.say.tenantVisit({ ...base, tenant: "Penfield, Nora" })
   === "Hi Nora, this is Larabee Homes. Dale is scheduled to be at 12 Fern Ln on Wednesday, December 30 at 9:00 AM. Reply 1 to confirm, or 2 to cancel this visit.");
 t("it is known to be asking, and an edited one that no longer asks is not", () => V.asks(V.say.tenantVisit({ ...base, tenant: null }))
-  && V.asks(V.say.remindTenant({ ...base, tenant: null, confirmed: false })) && !V.asks("We are coming at 9. Call us if not."));
-t("somebody who has confirmed is not asked to again", () => !V.asks(V.say.remindTenant({ ...base, tenant: null, confirmed: true })));
-t("two people going", () => /Dale and Lee are scheduled/.test(V.say.remindTenant({ ...base, who: ["Dale Marsh", "Lee Orr"], tenant: null, confirmed: false })));
-t("nobody named is not a blank", () => /Our technician is scheduled/.test(V.say.remindTenant({ ...base, who: [null], tenant: null, confirmed: false })));
+  && V.asks(V.say.remindTenant({ ...base, tenant: null, confirmed: false, link: null })) && !V.asks("We are coming at 9. Call us if not."));
+t("somebody who has confirmed is not asked to again", () => !V.asks(V.say.remindTenant({ ...base, tenant: null, confirmed: true, link: null })));
+const L = "https://x.test/visit/abc";
+t("the link comes first, and the numbers still work", () => V.say.remindTenant({ ...base, tenant: "Nora", confirmed: false, link: L })
+  .endsWith(`Tap here to answer: ${L}\nOr reply 1 to confirm, or 2 to cancel this visit.`) && V.asks(V.say.remindTenant({ ...base, tenant: null, confirmed: false, link: L })));
+t("the office's own text gets the link, reworded or not", () => V.withLink(V.say.tenantVisit({ ...base, tenant: "Nora" }), L)
+  .includes(`Tap here to answer: ${L}\nOr reply 1`) && V.withLink("Reply 1 for yes or 2 to cancel", L).endsWith(L));
+t("the person going is told to call when nobody has confirmed", () => {
+  const s = (confirmed) => V.say.remindCrew({ ...base, tenant: "Penfield, Nora", phone: "(910) 555-0114", confirmed });
+  return /Nora has NOT confirmed\. Please call \(910\) 555-0114 before you go/.test(s(false)) && !/NOT confirmed/.test(s(true)); });
+const asked = "2026-12-29T13:22:00Z", tm = (x) => Date.parse(x);
+t("no answer is chased at two hours, not before", () => !V.chaseDue(asked, NINE, tm("2026-12-29T15:21:00Z")) && V.chaseDue(asked, NINE, tm("2026-12-29T15:22:00Z")));
+t("never at night: asked at seven in the evening, chased at eight in the morning", () => {
+  const seven = "2026-12-30T00:00:00Z", ten = "2026-12-30T19:00:00Z";
+  return !V.chaseDue(seven, ten, tm("2026-12-30T02:05:00Z")) && !V.chaseDue(seven, ten, tm("2026-12-30T12:59:00Z")) && V.chaseDue(seven, ten, tm("2026-12-30T13:00:00Z")); });
+t("not once the reminder itself is due", () => !V.chaseDue(asked, NINE, tm("2026-12-30T13:16:00Z")));
+t("the text asking for a call says who, what number and where to tap", () =>
+  /^Larabee Homes: Nora has not answered about the visit at 12 Fern Ln on Wednesday, December 30 at 9:00 AM\. Please call Nora at \(910\) 555-0114 to confirm, then tap here to tell us: https/.test(
+    V.say.noAnswer({ ...base, tenant: "Penfield, Nora", phone: "(910) 555-0114", link: L })) && /has not chosen a new time/.test(V.say.noAnswer({ ...base, from: null, tenant: null, phone: null, link: L })));
+t("two people going", () => /Dale and Lee are scheduled/.test(V.say.remindTenant({ ...base, who: ["Dale Marsh", "Lee Orr"], tenant: null, confirmed: false, link: null })));
+t("nobody named is not a blank", () => /Our technician is scheduled/.test(V.say.remindTenant({ ...base, who: [null], tenant: null, confirmed: false, link: null })));
 t("a window is said as one", () => /on Wednesday, December 30 between 9:00 AM and 2:00 PM is off/.test(V.say.off("12 Fern Ln", NINE, "2026-12-30T19:00:00Z")));
 t("a lot is said with its park only when it is not an address", () => V.placeSaid("The Retreat", "1140 Northside Rd, Lot #48") === "1140 Northside Rd, Lot #48"
   && V.placeSaid("Cross Creek", "3124") === "Cross Creek 3124" && V.placeSaid("12 Fern Ln", "12 Fern Ln") === "12 Fern Ln");

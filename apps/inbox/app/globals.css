@@ -4470,6 +4470,22 @@ button.edrow.dbo:hover{background:var(--sunk)}
 .visitsend{position:sticky;bottom:0;padding:.8rem 0;background:var(--page)}
 .visitsend .btn{width:100%}
 
+/* One question on a screen, and buttons a thumb cannot miss. */
+.visitpick h1{font-size:1.7rem;line-height:1.25}
+.visitpick .lede{font-size:1.1rem}
+.btn.visitbig{display:flex;width:100%;min-height:4rem;margin-top:.8rem;font-size:1.15rem;white-space:normal}
+.visitdone{margin:.4rem 0 .9rem;padding:.7rem .9rem;border-radius:10px;font-size:1.1rem;font-weight:700;
+  background:var(--tn-soft);color:var(--tn-ink)}
+.visithelp{margin-top:1.8rem;font-size:1.05rem}
+.visithelp a{display:inline-block;padding:.45rem 0;font-weight:700;white-space:nowrap}
+.visitpick .linkbtn{min-height:2.75rem;font-size:1rem}
+.tcallacts{display:grid;gap:.5rem;margin-top:.5rem}
+.tcallacts .btn,.tcalltel{width:100%;min-height:3rem;white-space:normal}
+.tcall .steplab{margin-top:.8rem}
+.callbox{padding:.9rem;border:1px solid var(--hair);border-radius:12px;background:var(--warn-soft)}
+.callbox p:first-child{margin-top:0}
+.tcalltel{margin-top:.6rem}
+
 /* ---- the thread header's one menu, and unread as a dot ---- */
 .threadmore{position:relative;display:inline-flex}
 .threadmore .ovmenu{min-width:14rem;z-index:30}

@@ -5,7 +5,7 @@ import { prettyPhone, realPhone } from "@/lib/format";
 import { reachFor } from "@/lib/reachable";
 import { isEmployee, WORKERS } from "@/lib/workers";
 import { askOf, COMBINED, WRAP_DAYS, type DeskJob, type DeskVendor } from "@/lib/desk";
-import { OFF } from "@/lib/visit-talk";
+import { ASKED } from "@/lib/visit-talk";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -54,8 +54,8 @@ export async function GET() {
     db.from("staff").select("id, full_name, role").eq("active", true).order("full_name"),
     db.from("work_order_events").select("work_order_id").eq("kind", "cancelled").in("body", COMBINED),
     db.from("work_order_helpers").select("work_order_id, contact_id, staff_id, texted_at").order("added_at").limit(1000),
-    db.from("visit_requests").select("work_order_id, step, asked_at, want_from, want_to")
-      .in("step", OFF).limit(1000),
+    db.from("visit_requests").select("work_order_id, step, asked_at, want_from, want_to, visit_at, confirmed")
+      .in("step", ASKED).limit(1000),
   ]);
   const failed = open.error ?? shut.error ?? trades.error ?? vendors.error ?? people.error ?? twins.error ?? extra.error ?? asks.error;
   if (failed) {

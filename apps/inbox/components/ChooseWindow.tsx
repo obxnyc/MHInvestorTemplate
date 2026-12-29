@@ -36,7 +36,7 @@ export default function ChooseWindow(
   return (
     <>
       <h1>Choose a time</h1>
-      <p className="lede">For your repair at {place}. We will arrive within the window you choose.</p>
+      <p className="lede">For your repair at {place}. We will come sometime between the hours you pick.</p>
       {days.map((d) => (
         <fieldset key={d} className="visitday">
           <legend>{d}</legend>
@@ -51,7 +51,7 @@ export default function ChooseWindow(
       {error && <p className="err" role="alert">{error}</p>}
       <div className="visitsend">
         <button type="button" className="btn pri" disabled={!pick || busy} onClick={() => void send()}>
-          {busy ? "Sending…" : pick ? `Request ${windowSaid(pick.from, pick.to)}` : "Choose a window above"}
+          {busy ? "Sending…" : pick ? `Request ${windowSaid(pick.from, pick.to)}` : "Tap a time above"}
         </button>
       </div>
     </>
