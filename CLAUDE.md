@@ -2566,3 +2566,13 @@ was there before it**: the vendor list stays while a new vendor is typed.
 `retitle` in `lib/desk.ts` puts the reported title and words in the detail and
 the change in the history. Writing `summary` alone does nothing on a Rent
 Manager request, because `jobTitle` reads the title out of the email first.
+
+**An employee is not a vendor.** The people we send work to are `contacts` of
+two kinds: `vendor` (an outside company, who invoices) and `tech`, shown as
+**Employee**, who never sees the word invoice in a text or on their page. Both
+are `WORKERS` in `lib/workers.ts`; ask for that list, never for `vendor` alone.
+
+**More than one person on a work order** (082, `work_order_helpers`).
+`assigned_vendor` stays the main person; anybody else is a row beside them with
+a link of their own, so what they send is under their own name. Every route a
+link opens asks `onJob`.

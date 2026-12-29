@@ -3,6 +3,7 @@ import { supabaseServer, requireStaff } from "@/lib/supabase-server";
 import { canSeeOffice, isDesk, labelOf } from "@/lib/roles";
 import { prettyPhone, realPhone } from "@/lib/format";
 import { reachFor } from "@/lib/reachable";
+import { isEmployee, WORKERS } from "@/lib/workers";
 import { COMBINED, WRAP_DAYS, type DeskJob, type DeskVendor } from "@/lib/desk";
 
 export const runtime = "nodejs";
@@ -16,7 +17,10 @@ export type DeskRow = DeskJob & {
   requestId: string | null;
   costCents: number | null; invoiceRef: string | null;
   evidence: number; proof: number;
+  /** Anybody on it besides the main person. */
+  helpers: Helper[];
 };
+export type Helper = { kind: "contact" | "staff"; id: string; name: string; textedAt: string | null };
 
 const JOB = "id, summary, detail, status, urgency, trade_id, unit_id, assigned_vendor, assigned_tech, scheduled_for, due_at, created_at, completed_at, conversation_id, source_message, cost_cents, invoice_ref, follow_up_at, finding, reported_photos, completion_photos, units(label, property_id, properties(name, market_id)), vendor:assigned_vendor(full_name, company), tech:assigned_tech(full_name), conversations(status, place_hint, contacts(id, full_name, phone, email))";
 
@@ -34,7 +38,7 @@ export async function GET() {
   }
 
   const db = await supabaseServer();
-  const [open, shut, trades, vendors, people, twins] = await Promise.all([
+  const [open, shut, trades, vendors, people, twins, extra] = await Promise.all([
     db.from("work_orders").select(JOB)
       .not("status", "in", "(done,cancelled)").order("created_at").limit(1000),
     db.from("work_orders").select(JOB)
@@ -42,15 +46,26 @@ export async function GET() {
       .order("completed_at", { ascending: false, nullsFirst: false }).limit(400),
     db.from("trades").select("id, label, sort").order("sort"),
     db.from("contacts")
-      .select("id, full_name, company, phone, preferred, insured_until, vendor_trades(trade_id), vendor_markets(market_id)")
-      .eq("party", "vendor").order("full_name"),
+      .select("id, full_name, company, phone, party, preferred, insured_until, vendor_trades(trade_id), vendor_markets(market_id)")
+      .in("party", WORKERS).order("full_name"),
     db.from("staff").select("id, full_name, role").eq("active", true).order("full_name"),
     db.from("work_order_events").select("work_order_id").eq("kind", "cancelled").in("body", COMBINED),
+    db.from("work_order_helpers").select("work_order_id, contact_id, staff_id, texted_at").order("added_at").limit(1000),
   ]);
-  const failed = open.error ?? shut.error ?? trades.error ?? vendors.error ?? people.error ?? twins.error;
+  const failed = open.error ?? shut.error ?? trades.error ?? vendors.error ?? people.error ?? twins.error ?? extra.error;
   if (failed) {
     return NextResponse.json(
       { error: `The jobs could not be read: ${failed.message}` }, { status: 500 });
+  }
+
+  const names = new Map([...(vendors.data ?? []).map((v) => [v.id, v.full_name || v.company] as const),
+    ...(people.data ?? []).map((p) => [p.id, p.full_name] as const)]);
+  const beside = new Map<string, Helper[]>();
+  for (const h of extra.data ?? []) {
+    const id = (h.contact_id ?? h.staff_id) as string;
+    beside.set(h.work_order_id, [...(beside.get(h.work_order_id) ?? []), {
+      kind: h.contact_id ? "contact" : "staff", id, name: names.get(id) || "Someone no longer on file",
+      textedAt: h.texted_at }]);
   }
 
   const combined = new Set((twins.data ?? []).map((e) => e.work_order_id as string));
@@ -110,6 +125,7 @@ export async function GET() {
       costCents: r.cost_cents, invoiceRef: r.invoice_ref,
       evidence: (r.reported_photos ?? []).length,
       proof: (r.completion_photos ?? []).length,
+      helpers: beside.get(r.id) ?? [],
     };
   });
 
@@ -117,7 +133,7 @@ export async function GET() {
     const tel = realPhone(v.phone);
     return {
       id: v.id, name: v.full_name || v.company || prettyPhone(v.phone), company: v.company,
-      phone: tel ? prettyPhone(tel) : null, canText: Boolean(tel), preferred: v.preferred,
+      phone: tel ? prettyPhone(tel) : null, canText: Boolean(tel), employee: isEmployee(v.party), preferred: v.preferred,
       trades: ((v.vendor_trades ?? []) as { trade_id: string }[]).map((x) => x.trade_id),
       markets: ((v.vendor_markets ?? []) as { market_id: string }[]).map((x) => x.market_id),
       insuredUntil: v.insured_until,

@@ -1,9 +1,13 @@
 import { notFound } from "next/navigation";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { isEmployee } from "@/lib/workers";
+import { helperJobs } from "@/lib/on-job";
 import { signMedia } from "@/lib/media";
 import { dueState, dueLabel } from "@/lib/dispatch";
 import { jobTitle, jobWords } from "@/lib/desk";
 import JobWhen from "@/components/JobWhen";
+import JobUpdate from "@/components/JobUpdate";
+import JobSeen from "@/components/JobSeen";
 import JobDone from "@/components/JobDone";
 import InvoiceForm, { type PriorInvoice } from "@/components/InvoiceForm";
 import { currentOf, money, type Invoice } from "@/lib/invoices";
@@ -20,7 +24,7 @@ export const dynamic = "force-dynamic";
  * which is worse than not having the rule.
  *
  * What the token buys is narrow. It lists one vendor's jobs and accepts photos
- * against them. It reads no tenant history, no other vendor's work, and no
+ * against them, and the jobs they share. It reads no tenant history, no other vendor's work, and no
  * contact details beyond the address of the job itself.
  */
 export default async function Jobs({ params }: { params: Promise<{ token: string }> }) {
@@ -31,15 +35,37 @@ export default async function Jobs({ params }: { params: Promise<{ token: string
 
   const db = supabaseAdmin();
   const { data: vendor } = await db
-    .from("contacts").select("id, full_name, phone").eq("jobs_token", token).maybeSingle();
+    .from("contacts").select("id, full_name, phone, party").eq("jobs_token", token).maybeSingle();
   if (!vendor) notFound();
 
-  const { data: jobs } = await db
+  const open = () => db
     .from("work_orders")
-    .select("id, summary, detail, status, due_at, scheduled_for, created_at, reported_photos, completion_photos, units(label, properties(name))")
-    .eq("assigned_vendor", vendor.id)
+    .select("id, summary, detail, status, due_at, scheduled_for, created_at, assigned_vendor, reported_photos, completion_photos, units(label, properties(name)), vendor:assigned_vendor(full_name, company), tech:assigned_tech(full_name)")
     .not("status", "in", "(done,cancelled)")
     .order("due_at", { ascending: true, nullsFirst: false });
+  /* Theirs, then the ones they are on alongside somebody else. */
+  const also = await helperJobs(db, vendor.id);
+  const [mine, shared] = await Promise.all([
+    open().eq("assigned_vendor", vendor.id),
+    also.length ? open().in("id", also) : Promise.resolve({ data: [], error: null }),
+  ]);
+  /* An unread list must not say "nothing outstanding". */
+  if (mine.error || shared.error) throw new Error("The work orders could not be read.");
+  const jobs = [...(mine.data ?? []), ...(shared.data ?? []).filter((j) => j.assigned_vendor !== vendor.id)];
+  const { data: helpers } = jobs.length
+    ? await db.from("work_order_helpers").select("work_order_id, contact_id, contacts(full_name), staff(full_name)")
+        .in("work_order_id", jobs.map((j) => j.id))
+    : { data: [] };
+  const named = (x: unknown) => {
+    const p = x as { full_name: string | null; company?: string | null } | null;
+    return p?.full_name || p?.company || null;
+  };
+  /** Everybody else on it, so two people know about each other. */
+  const withWhom = (j: (typeof jobs)[number]) => [
+    j.assigned_vendor === vendor.id ? null : named(j.vendor) ?? named(j.tech),
+    ...(helpers ?? []).filter((h) => h.work_order_id === j.id && h.contact_id !== vendor.id)
+      .map((h) => named(h.contacts) ?? named(h.staff)),
+  ].filter(Boolean).join(", ");
 
   const signed = await signMedia(
     db, (jobs ?? []).flatMap((j) => (j.reported_photos ?? []) as string[]), 900,
@@ -78,12 +104,13 @@ export default async function Jobs({ params }: { params: Promise<{ token: string
 
   return (
     <main className="jobs">
+      <JobSeen token={token} />
       <p className="brand">Larabee Homes</p>
-      <h1>Your open jobs</h1>
+      <h1>Your open work orders</h1>
       <p className="lede">
         {vendor.full_name ? `${vendor.full_name} — ` : ""}
         {jobs?.length
-          ? `${jobs.length} job${jobs.length === 1 ? "" : "s"} outstanding.`
+          ? `${jobs.length} work order${jobs.length === 1 ? "" : "s"} outstanding.`
           : "Nothing outstanding. Thanks."}
       </p>
 
@@ -108,6 +135,7 @@ export default async function Jobs({ params }: { params: Promise<{ token: string
               </div>
               <p className="jobsum">{title}</p>
               {words && words !== title && <p className="jobdetail">{words}</p>}
+              {withWhom(j) && <p className="jobdetail">Working with {withWhom(j)}</p>}
 
               {!!(j.reported_photos as string[])?.length && (
                 <div className="jobshots">
@@ -122,16 +150,20 @@ export default async function Jobs({ params }: { params: Promise<{ token: string
               )}
 
               <JobWhen token={token} jobId={j.id} going={going} />
+              <JobUpdate token={token} jobId={j.id} />
               <JobDone token={token} jobId={j.id} />
-              <InvoiceForm token={token} jobId={j.id} prior={billed.get(j.id) ?? null} />
+              {!isEmployee(vendor.party) && (
+                <InvoiceForm token={token} jobId={j.id} prior={billed.get(j.id) ?? null} />
+              )}
             </li>
           );
         })}
       </ul>
 
       <p className="fineprint">
-        This link is personal to you. Anyone who has it can see these jobs, so
-        please don&rsquo;t forward it on.
+        This link is personal to you, and what you send is recorded under your
+        name. If somebody else is doing the work, ask the office to add them
+        and they will get their own link.
       </p>
     </main>
   );

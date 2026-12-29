@@ -212,17 +212,24 @@ const block = (name) => {
   throw new Error("unbalanced");
 };
 t("only the desk may move a job", () => /if \(!isDesk\(me\.role\)\) return no\(/.test(src));
-t("a vendor is texted from one place, and only when asked to be", () => {
+t("nobody is texted unless it was asked for, assigned or added", () => {
   const calls = src.split("await textVendor(").length - 1;
-  const before = block("assign").split("await textVendor(")[0];
-  return calls === 1 && /if \(wantsText\) \{[^}]*$/.test(before);
+  const guarded = ["assign", "add"].every((a) =>
+    /if \(wantsText\) \{(?:[^{}]|\{[^{}]*\})*$/.test(block(a).split("await textVendor(")[0]));
+  return calls === 2 && guarded;
+});
+t("somebody added is on it before they are texted, and off it if the text fails", () => {
+  const b = block("add");
+  return b.indexOf(".insert(") > 0 && b.indexOf(".insert(") < b.indexOf("await textVendor(")
+    && /if \(!sent\.ok\)[\s\S]*\.delete\(\)\.eq\("id", row\.id\)/.test(b);
 });
 t("the job is claimed before the text goes", () => {
   const b = block("assign");
   return b.indexOf("await claim") > 0 && b.indexOf("await claim") < b.indexOf("await textVendor(");
 });
 t("and put back when it does not go", () => /if \(!sent\.ok\)[\s\S]*update\(before\)/.test(block("assign")));
-t("nothing here deletes anything", () => !/\.delete\(/.test(src));
+t("the only thing taken away is who else is on it", () =>
+  src.split(".delete(").slice(0, -1).every((x) => /from\("work_order_helpers"\)$/.test(x)));
 t("combining refuses two different homes", () => /other\.unit_id !== job\.unit_id/.test(block("combine")));
 t("a split takes the first ticket before making the others, and puts it back if they fail", () => {
   const b = block("split"), took = b.indexOf('.eq("summary", job.summary)');
@@ -240,6 +247,17 @@ t("the thread offers the ticket that is there before a new one", () => {
 
 {
   const desk = bare(read("components/MaintenanceDesk.tsx")), panel = bare(read("components/JobPanel.tsx"));
+  t("every route a personal link opens asks who is on the work order",
+    () => ["complete", "invoice", "schedule", "note"].every((r) =>
+      /onJob\(db, [^)]*(?:\([^)]*\))?[^)]*, vendor\.id\)/.test(bare(read(`app/api/jobs/link/[token]/${r}/route.ts`)))));
+  t("an employee is never shown or allowed an invoice", () =>
+    /!isEmployee\(vendor\.party\) && \(\s*<InvoiceForm/.test(bare(read("app/jobs/[token]/page.tsx")))
+    && /isEmployee\(vendor\.party\)\) return/.test(bare(read("app/api/jobs/link/[token]/invoice/route.ts"))));
+  t("no text writes its own words around the link", () =>
+    ["app/api/jobs/[id]/step", "app/api/messages/[id]/work-order", "app/api/messages/[id]/forward"].every((f) => {
+      const src = bare(read(`${f}/route.ts`));
+      return /linkLine\(/.test(src) && !/invoices?:/.test(src) && !/open jobs/.test(src);
+    }));
   const form = "Subject: Issue from TWA: 9 Oak Ln\nIssue Title: Slow link In Ceiling\nDescription: Dripping by the hall light\nTenant: Pat Doe";
   const titled = D.retitle({ summary: "9 Oak Ln, 9 Oak Ln — Slow link In Ceiling", detail: form }, "Ceiling leak — hall");
   t("a corrected title is the one shown, over the email's own form",

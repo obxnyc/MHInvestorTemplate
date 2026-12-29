@@ -45,6 +45,6 @@ export async function POST(req: Request) {
   const link = await jobsLink(db, vendor.id, publicBase(req));
   if (!link) return same;
 
-  await sendSms(e164, `Your open jobs with Larabee Homes: ${link}`);
+  await sendSms(e164, `Your open work orders with Larabee Homes: ${link}`);
   return same;
 }

@@ -315,6 +315,8 @@ export function deskOrder(how: Order, now = Date.now()) {
 export type DeskVendor = {
   id: string; name: string; company: string | null; phone: string | null;
   canText: boolean; preferred: boolean;
+  /** One of ours, who is never asked for an invoice. */
+  employee: boolean;
   trades: string[]; markets: string[];
   insuredUntil: string | null;
 };

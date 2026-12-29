@@ -1,10 +1,12 @@
 "use client";
 import { useEffect, useMemo, useState, useTransition } from "react";
+import { Kind } from "@/components/JobPeople";
 import { useRouter } from "next/navigation";
 
 type Vendor = {
   id: string; name: string; company: string | null; phone: string;
   email: string | null; notes: string | null; preferred: boolean;
+  employee: boolean;
   trades: string[]; markets: string[];
 };
 type Trade = { id: string; label: string };
@@ -133,7 +135,7 @@ export default function Directory() {
           <option value="">Everywhere</option>
           {data.markets.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
         </select>
-        <button className="btn pri" onClick={() => setEditing("new")}>Add a trade</button>
+        <button className="btn pri" onClick={() => setEditing("new")}>Add a person</button>
       </div>
 
       <ul className="people-list">
@@ -142,6 +144,7 @@ export default function Directory() {
             <span className="p-name">
               {v.preferred && <span className="star" title="Who we call first">★</span>}
               {v.name}
+              {v.employee && <span className="tag">Employee</span>}
               {v.company && <span className="tag">{v.company}</span>}
             </span>
             <span className="p-sub">
@@ -182,6 +185,7 @@ function VendorSheet(
     onClose: () => void; onSaved: () => void },
 ) {
   const [name, setName] = useState(vendor?.name ?? "");
+  const [employee, setEmployee] = useState<boolean | null>(vendor ? vendor.employee : null);
   const [company, setCompany] = useState(vendor?.company ?? "");
   const [phone, setPhone] = useState(vendor?.phone ?? "");
   const [email, setEmail] = useState(vendor?.email ?? "");
@@ -201,7 +205,7 @@ function VendorSheet(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        id: vendor?.id, fullName: name, company, phone, email, notes, preferred,
+        id: vendor?.id, fullName: name, company, phone, email, notes, preferred, employee,
         trades: picked, markets: where,
       }),
     });
@@ -216,8 +220,10 @@ function VendorSheet(
   return (
     <div className="modal" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="sheet wide" onClick={(e) => e.stopPropagation()}>
-        <h3>{vendor ? "Edit trade" : "Add a trade"}</h3>
+        <h3>{vendor ? "Edit person" : "Add a person"}</h3>
         {error && <p className="err">{error}</p>}
+
+        <Kind value={employee} onChange={setEmployee} />
 
         <label className="fieldlab" htmlFor="vn">Name</label>
         <input id="vn" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
@@ -267,7 +273,7 @@ function VendorSheet(
 
         <div className="acts">
           <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
-          <button className="btn pri" onClick={save} disabled={busy}>
+          <button className="btn pri" onClick={save} disabled={busy || employee === null}>
             {busy ? "Saving…" : "Save"}
           </button>
         </div>

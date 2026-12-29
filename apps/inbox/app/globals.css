@@ -1331,10 +1331,6 @@ input.perm-tick{width:1.15rem;height:1.15rem;margin:0;accent-color:var(--accent)
 .jv{font-size:.72rem;font-weight:600;color:var(--muted)}
 .jv a{color:var(--accent);text-decoration:none}
 .jv a:hover{text-decoration:underline}
-/* A vendor's strip is always open: there is no "what else is outstanding
-   here" to collapse it into, it IS the answer. */
-.vendorjobs button{cursor:default}
-.vendorjobs button:disabled{opacity:1}
 
 /* ---- a vendor billing for a job ---- */
 /* Opens closed. Most visits to this page are to look at a photograph or mark
@@ -4412,6 +4408,12 @@ button.edrow.dbo:hover{background:var(--sunk)}
 .jptitle input{flex:1 1 14rem;min-width:0;padding:.5rem .7rem;border:1px solid var(--hair);border-radius:9px;
   background:var(--card);color:var(--ink);font:inherit;font-weight:600}
 .jptitle small{flex-basis:100%;color:var(--muted)}
+.kindpick{margin:0 0 .3rem;padding:0;border:0;display:grid;gap:.4rem;min-width:0}
+.kindpick legend{padding:0;margin-bottom:.3rem;font-size:.84rem;font-weight:700}
+.jppeople{list-style:none;margin:0 0 .3rem;padding:0;display:grid;gap:.1rem}
+.jppeople li{display:flex;flex-wrap:wrap;align-items:center;gap:.1rem .7rem;min-height:2.2rem;font-size:.92rem;color:var(--ink)}
+.jppeople span{color:var(--muted);font-size:.84rem}
+.jobup{min-height:44px;width:100%;font-size:.88rem}
 .addhead{display:flex;justify-content:space-between;align-items:center;gap:.6rem}
 .homesearch input{width:100%}
 .homesearch ul{list-style:none;margin:.35rem 0 0;padding:0;border:1px solid var(--hair);border-radius:10px;

@@ -1,3 +1,4 @@
+import { partyLabel, WORKERS } from "@/lib/workers";
 import { NextResponse } from "next/server";
 import { supabaseServer, requireStaff } from "@/lib/supabase-server";
 import { prettyPhone, realPhone } from "@/lib/format";
@@ -18,7 +19,7 @@ export async function GET() {
   const [{ data: people }, { data: vendors }] = await Promise.all([
     supabase.from("staff").select("id, full_name, role").eq("active", true)
       .order("full_name"),
-    supabase.from("contacts").select("id, full_name, phone").eq("party", "vendor")
+    supabase.from("contacts").select("id, full_name, phone, party").in("party", WORKERS)
       .order("full_name"),
   ]);
 
@@ -30,7 +31,7 @@ export async function GET() {
     vendors: (vendors ?? []).map((v) => ({
       id: v.id,
       name: v.full_name || prettyPhone(v.phone),
-      sub: !realPhone(v.phone) ? "no number yet" : v.full_name ? prettyPhone(v.phone) : "vendor",
+      sub: !realPhone(v.phone) ? "no number yet" : v.full_name ? prettyPhone(v.phone) : partyLabel(v.party),
     })),
   });
 }

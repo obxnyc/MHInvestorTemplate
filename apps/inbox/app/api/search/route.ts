@@ -1,3 +1,4 @@
+import { partyLabel } from "@/lib/workers";
 import { jobTitle } from "@/lib/desk";
 import { NextResponse } from "next/server";
 import { requireStaff, supabaseServer } from "@/lib/supabase-server";
@@ -134,7 +135,7 @@ export async function GET(req: Request) {
     const nm = (c.full_name as string | null) ?? (c.phone as string);
     cands.push({
       item: { kind: "person", id: String(c.id), title: String(nm),
-              sub: String(c.party ?? "").replace("_", " ") || "Contact",
+              sub: partyLabel(c.party as string) || "Contact",
               href: `/people` },
       text: String(nm),
       also: [String(c.phone ?? "")].filter(Boolean),

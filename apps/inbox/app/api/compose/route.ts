@@ -1,3 +1,4 @@
+import { partyLabel } from "@/lib/workers";
 import { NextResponse } from "next/server";
 import { supabaseServer, requireStaff } from "@/lib/supabase-server";
 import { realPhone, prettyPhone } from "@/lib/format";
@@ -68,7 +69,7 @@ export async function GET(req: Request) {
       recent.push({
         kind: "contact", id: c.id,
         name: c.full_name || (realPhone(c.phone) ? prettyPhone(c.phone) : "Unknown sender"),
-        sub: c.full_name && realPhone(c.phone) ? prettyPhone(c.phone) : c.party.replace("_", " "),
+        sub: c.full_name && realPhone(c.phone) ? prettyPhone(c.phone) : partyLabel(c.party),
       });
     }
 
@@ -97,7 +98,7 @@ export async function GET(req: Request) {
     ...(contacts ?? []).map((c): Recipient => ({
       kind: "contact", id: c.id,
       name: c.full_name || (realPhone(c.phone) ? prettyPhone(c.phone) : "Unknown sender"),
-      sub: c.full_name && realPhone(c.phone) ? prettyPhone(c.phone) : c.party.replace("_", " "),
+      sub: c.full_name && realPhone(c.phone) ? prettyPhone(c.phone) : partyLabel(c.party),
     })),
   ];
 

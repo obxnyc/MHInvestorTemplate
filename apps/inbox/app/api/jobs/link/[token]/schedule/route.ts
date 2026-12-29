@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { pushToTeam } from "@/lib/push";
 import { logJob } from "@/lib/job-log";
+import { onJob } from "@/lib/on-job";
 import { jobTitle } from "@/lib/desk";
 
 export const runtime = "nodejs";
@@ -30,10 +31,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     return NextResponse.json({ error: "Pick a day and time that is still to come." }, { status: 400 });
   }
 
+  if (!(await onJob(db, String(jobId ?? ""), vendor.id))) return missing;
+
   const iso = new Date(at).toISOString();
   const { data: job, error } = await db.from("work_orders")
     .update({ scheduled_for: iso, follow_up_at: null, status: "scheduled" })
-    .eq("id", String(jobId ?? "")).eq("assigned_vendor", vendor.id)
+    .eq("id", String(jobId ?? ""))
     .in("status", ["new", "assigned", "accepted", "scheduled", "in_progress", "needs_parts"])
     .select("id, summary, detail, conversation_id").maybeSingle();
   if (error) {

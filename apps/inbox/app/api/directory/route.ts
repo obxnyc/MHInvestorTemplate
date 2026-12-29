@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { supabaseServer, requireStaff } from "@/lib/supabase-server";
 import { prettyPhone, realPhone } from "@/lib/format";
 
+import { WORKERS } from "@/lib/workers";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -23,8 +25,8 @@ export async function GET() {
   const supabase = await supabaseServer();
   const [{ data: vendors }, { data: trades }, { data: markets }] = await Promise.all([
     supabase.from("contacts")
-      .select("id, full_name, company, phone, email, notes, preferred, vendor_trades(trade_id), vendor_markets(market_id)")
-      .eq("party", "vendor")
+      .select("id, full_name, company, phone, party, email, notes, preferred, vendor_trades(trade_id), vendor_markets(market_id)")
+      .in("party", WORKERS)
       .order("preferred", { ascending: false })
       .order("full_name"),
     supabase.from("trades").select("id, label, sort").order("sort"),
@@ -40,6 +42,7 @@ export async function GET() {
       email: v.email,
       notes: v.notes,
       preferred: v.preferred,
+      employee: v.party === "tech",
       trades: ((v.vendor_trades ?? []) as { trade_id: string }[]).map((t) => t.trade_id),
       markets: ((v.vendor_markets ?? []) as { market_id: string }[]).map((m) => m.market_id),
     })),

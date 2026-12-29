@@ -35,18 +35,30 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     return (data ?? []).reverse().map((m) => ({
       id: m.id, mine: m.direction === "outbound", body: m.body_en || m.body,
       at: m.created_at, failed: m.status === "failed" || m.status === "undelivered",
+      delivered: m.status === "delivered",
     }));
   };
-  const theirs = job.assigned_vendor
-    ? (await db.from("conversations").select("id").eq("contact_id", job.assigned_vendor)
-        .order("last_message_at", { ascending: false }).limit(1).maybeSingle()).data?.id ?? null
-    : null;
+  /* Everybody on it from outside, the main person first, each with the last
+     of what was said and when they opened their link. */
+  const { data: beside, error: besideError } = await db.from("work_order_helpers")
+    .select("contact_id").eq("work_order_id", id).not("contact_id", "is", null).order("added_at");
+  if (besideError) return NextResponse.json({ error: besideError.message }, { status: 500 });
+  const outside = [job.assigned_vendor, ...(beside ?? []).map((h) => h.contact_id)].filter(Boolean) as string[];
+  const people = Promise.all(outside.map(async (contactId) => {
+    const [{ data: thread }, { data: who }] = await Promise.all([
+      db.from("conversations").select("id").eq("contact_id", contactId)
+        .order("last_message_at", { ascending: false }).limit(1).maybeSingle(),
+      db.from("contacts").select("full_name, company, jobs_seen_at").eq("id", contactId).maybeSingle(),
+    ]);
+    return { id: contactId, name: who?.full_name || who?.company || "Vendor", seenAt: who?.jobs_seen_at ?? null,
+             thread: (thread?.id ?? null) as string | null, said: await said(thread?.id ?? null, 4) };
+  }));
 
-  const [events, tenant, vendor, issue] = await Promise.all([
+  const [events, tenant, vendors, issue] = await Promise.all([
     db.from("work_order_events").select("id, at, kind, body, who_name")
       .eq("work_order_id", id).order("at", { ascending: false }).limit(100),
     said(job.conversation_id, 6),
-    said(theirs, 4),
+    people,
     job.conversation_id
       ? db.from("messages").select("external_id").eq("conversation_id", job.conversation_id)
           .like("external_id", "rm:issue:%").limit(2)
@@ -64,7 +76,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   return NextResponse.json({
     events: (events.data ?? []).map((e) => ({
       id: e.id, at: e.at, kind: e.kind, body: e.body, who: e.who_name })),
-    tenantSaid: tenant, vendorSaid: vendor, vendorThread: theirs,
+    tenantSaid: tenant, vendors,
     before: files(before), after: files(after), waiver: job.completion_waiver,
     // Two issues on one thread cannot say which this job is.
     rmIssue: issue.data?.length === 1

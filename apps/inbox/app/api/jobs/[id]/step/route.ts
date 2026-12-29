@@ -9,6 +9,7 @@ import { textVendor } from "@/lib/text-vendor";
 import { logJob } from "@/lib/job-log";
 import { COMBINED, jobTitle, jobWords, RETITLED, retitle } from "@/lib/desk";
 import { urgencyFromText } from "@/lib/jobs";
+import { linkLine, WORKERS } from "@/lib/workers";
 import { KEPT_WHOLE } from "@/lib/split";
 
 export const runtime = "nodejs";
@@ -68,7 +69,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (!toId || (kind !== "staff" && kind !== "contact")) return null;
     const { data } = kind === "contact"
       ? await db.from("contacts").select("full_name, company")
-          .eq("id", toId).eq("party", "vendor").maybeSingle()
+          .eq("id", toId).in("party", WORKERS).maybeSingle()
       : await db.from("staff").select("full_name").eq("id", toId).maybeSingle();
     if (!data) return undefined;
     return {
@@ -85,7 +86,77 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     return no("This work order is already closed. Reopen it first.", 409);
   }
 
+  const isMain = (kind: unknown, who: string) =>
+    who === (kind === "contact" ? job.assigned_vendor : job.assigned_tech);
+  const column = (kind: unknown) => (kind === "contact" ? "contact_id" : "staff_id");
+  /** Whoever is the main person now is not also listed beside themselves. */
+  const notBoth = (kind: unknown, who: string) =>
+    db.from("work_order_helpers").delete().eq("work_order_id", id).eq(column(kind), who);
+
   switch (action) {
+    case "add": {
+      /* A SECOND PERSON, with a link of their own. One link passed between two
+         people shows everything the first one has, and puts the second one's
+         photos and dates under the first one's name. */
+      const kind = b.toKind, toId = text("toId");
+      if ((kind !== "staff" && kind !== "contact") || !toId) return no("Select who to add.");
+      if (!job.assigned_vendor && !job.assigned_tech) return no("Assign the main person first.");
+      if (isMain(kind, toId)) return no("They are already assigned to this work order.");
+      const wantsText = b.tell === "text";
+      const words = text("text");
+      if (wantsText && kind !== "contact") return no("Staff are notified in the app, not by text.");
+      if (wantsText && words.length < 10) return no("Write what the text should say.");
+      const person = kind === "contact"
+        ? (await db.from("contacts").select("full_name, company, phone, party").eq("id", toId).in("party", WORKERS).maybeSingle()).data
+        : (await db.from("staff").select("full_name").eq("id", toId).eq("active", true).maybeSingle()).data;
+      if (!person) return no("They are no longer on file. Refresh and select again.", 404);
+      const name = person.full_name || (person as { company?: string | null }).company || "them";
+
+      /* On it before they are texted, so the link they open has it, and so a
+         second press finds them there and does not text them again. */
+      const { data: row, error } = await db.from("work_order_helpers")
+        .insert({ work_order_id: id, [column(kind)]: toId, added_by: me.id }).select("id").single();
+      if (error?.code === "23505") return no(`${name} is already on this work order.`, 409);
+      if (error || !row) return no(error?.message ?? "That was not saved. Try again.", 500);
+
+      if (wantsText) {
+        const base = publicBase(req);
+        const link = await jobsLink(db, toId, base);
+        const sent = link ? await textVendor(db, {
+          contactId: toId, phone: (person as { phone?: string | null }).phone ?? null,
+          text: `${words}\n\n${linkLine((person as { party?: string }).party, link)}`, staffId: me.id, base,
+        }) : { ok: false as const, error: "Their link could not be created." };
+        if (!sent.ok) {
+          const { error: backError } = await db.from("work_order_helpers").delete().eq("id", row.id);
+          return no(backError ? `${sent.error} ${name} was added and has not been notified.`
+            : `${sent.error} ${name} has not been added.`, 502);
+        }
+        await db.from("work_order_helpers").update({ texted_at: new Date().toISOString() }).eq("id", row.id);
+      } else if (kind === "staff" && toId !== me.id) {
+        await pushToStaff([toId], {
+          title: `${me.full_name} added you to a work order`,
+          body: jobTitle(job.summary, job.detail).slice(0, 140), url: `/jobs?job=${id}`, tag: `job-${id}`,
+        });
+      }
+      /* "note", not "vendor_texted": that one restarts the main person's clock. */
+      await logJob(db, id, "note", `${name} added${wantsText ? " and texted"
+        : kind === "contact" ? ", notified directly" : ""}`, by);
+      return ok({ said: wantsText ? `${name} has been added and texted.` : `${name} has been added.` });
+    }
+
+    case "remove": {
+      const kind = b.toKind, toId = text("toId");
+      if ((kind !== "staff" && kind !== "contact") || !toId) return no("Select who to remove.");
+      const { data: gone, error } = await notBoth(kind, toId).select("id");
+      if (error) return no(error.message, 500);
+      if (!gone?.length) return no("They are no longer on this work order.", 409);
+      const { data: person } = await db.from(kind === "contact" ? "contacts" : "staff")
+        .select("full_name").eq("id", toId).maybeSingle();
+      const name = person?.full_name || "They";
+      await logJob(db, id, "note", `${name} removed`, by);
+      return ok({ said: `${name} has been removed. No text was sent.` });
+    }
+
     case "assign": {
       const kind = b.toKind, toId = text("toId");
       if ((kind !== "staff" && kind !== "contact") || !toId) return no("Select who to assign.");
@@ -98,8 +169,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       if (wantsText && words.length < 10) return no("Write what the text should say.");
 
       const { data: person } = kind === "contact"
-        ? await db.from("contacts").select("id, full_name, company, phone")
-            .eq("id", toId).eq("party", "vendor").maybeSingle()
+        ? await db.from("contacts").select("id, full_name, company, phone, party")
+            .eq("id", toId).in("party", WORKERS).maybeSingle()
         : await db.from("staff").select("id, full_name").eq("id", toId)
             .eq("active", true).maybeSingle();
       if (!person) return no("They are no longer on file. Refresh and select again.", 404);
@@ -135,7 +206,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         const link = await jobsLink(db, toId, base);
         const sent = await textVendor(db, {
           contactId: toId, phone: (person as { phone?: string | null }).phone ?? null,
-          text: link ? `${words}\n\nYour jobs, photos and invoices: ${link}` : words,
+          text: link ? `${words}\n\n${linkLine((person as { party?: string }).party, link)}` : words,
           staffId: me.id, base,
         });
         if (!sent.ok) {
@@ -149,6 +220,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         await logJob(db, id, kind === "staff" ? "assigned" : "vendor_told",
           kind === "staff" ? `Assigned to ${name}` : `Assigned to ${name}, notified directly`, by);
       }
+      await notBoth(kind, toId);
       if (when) await logJob(db, id, "scheduled", `${name} scheduled for ${day(when)}`, by);
       if (kind === "staff" && toId !== me.id) {
         await pushToStaff([toId], {
@@ -309,6 +381,21 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         completion_photos: union(job.completion_photos, other.completion_photos),
       });
       if (err) return no(err, 500);
+      /* Whoever was on the other one stays on the repair. */
+      const { data: theirs, error: theirsError } = await db.from("work_order_helpers")
+        .select("contact_id, staff_id, texted_at").eq("work_order_id", otherId);
+      if (theirsError) return no(theirsError.message, 500);
+      const mainV = free ? other.assigned_vendor : job.assigned_vendor;
+      const mainS = free ? other.assigned_tech : job.assigned_tech;
+      const also = [
+        ...(free || (!other.assigned_vendor && !other.assigned_tech) ? []
+          : [{ contact_id: other.assigned_vendor, staff_id: other.assigned_tech, texted_at: null }]),
+        ...(theirs ?? []),
+      ].filter((h) => (h.contact_id ? h.contact_id !== mainV : h.staff_id !== mainS));
+      for (const h of also) {
+        const { error } = await db.from("work_order_helpers").insert({ ...h, work_order_id: id, added_by: me.id });
+        if (error && error.code !== "23505") return no(`Not everyone could be carried over: ${error.message}`, 500);
+      }
       const { error: shutError } = await db.from("work_orders")
         .update({ status: "cancelled", completed_at: new Date().toISOString() }).eq("id", otherId);
       if (shutError) return no(`The second work order could not be closed: ${shutError.message}`, 500);

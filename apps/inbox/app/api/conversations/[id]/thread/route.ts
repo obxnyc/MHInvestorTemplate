@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { supabaseServer, requireStaff } from "@/lib/supabase-server";
 import { signMedia } from "@/lib/media";
 import { reachFor } from "@/lib/reachable";
+import { helperJobs } from "@/lib/on-job";
 import { jobTitle, nextStep, tradeFromText } from "@/lib/desk";
 import { settleConversation } from "@/lib/receipts";
 
@@ -79,6 +80,9 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     ?? null;
   const contactId = (convo.contacts as unknown as { id?: string } | null)?.id ?? null;
 
+  /** Jobs they are on alongside somebody else. */
+  const helping = contactId ? await helperJobs(supabase, contactId) : [];
+
   const jobsQuery = supabase
     .from("work_orders")
     .select("id, summary, detail, status, urgency, due_at, follow_up_at, scheduled_for, created_at, completed_at, unit_id, trade_id, assigned_vendor, assigned_tech, conversation_id, vendor:assigned_vendor(id, full_name), tech:assigned_tech(full_name), units(label, properties(name))")
@@ -112,8 +116,9 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     // nothing about the work he was standing in front of.
     contactId
       ? supabase.from("work_orders")
-          .select("id, summary, status, due_at, conversation_id, units(label, properties(name)), contacts:conversation_id(id)")
-          .eq("assigned_vendor", contactId).not("status", "in", "(done,cancelled)")
+          .select("id, summary, detail, status, due_at, scheduled_for, conversation_id, units(label, properties(name)), contacts:conversation_id(id)")
+          .or([`assigned_vendor.eq.${contactId}`,
+            ...(helping.length ? [`id.in.(${helping.join(",")})`] : [])].join(",")).not("status", "in", "(done,cancelled)")
           .order("due_at", { ascending: true, nullsFirst: false })
       : Promise.resolve({ data: [] as unknown[] }),
     supabase.from("trades").select("id, label"),
@@ -164,7 +169,8 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
         { label: string; properties: { name: string } | null } | null;
       return {
         id: j.id as string,
-        summary: jobTitle(j.summary as string),
+        summary: jobTitle(j.summary as string, j.detail as string | null),
+        scheduledFor: (j.scheduled_for ?? null) as string | null,
         status: j.status as string,
         dueAt: (j.due_at ?? null) as string | null,
         conversationId: (j.conversation_id ?? null) as string | null,

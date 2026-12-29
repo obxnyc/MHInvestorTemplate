@@ -1,3 +1,4 @@
+import { linkLine } from "@/lib/workers";
 import { NextResponse } from "next/server";
 import { supabaseServer, requireStaff } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
@@ -125,7 +126,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     });
   } else {
     const { data: person } = await db
-      .from("contacts").select("id, full_name, phone").eq("id", toId).single();
+      .from("contacts").select("id, full_name, phone, party").eq("id", toId).single();
     if (!person?.phone) {
       return NextResponse.json({ error: "that contact has no number" }, { status: 400 });
     }
@@ -143,7 +144,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       note?.trim() ? `\n${note.trim()}` : "",
       // Only when there is a job. A question sent to a contractor does not need
       // a portal link, and one attached to every text trains people to ignore it.
-      link ? `\nYour open jobs: ${link}` : "",
+      link ? `\n${linkLine(person.party, link)}` : "",
     ].join("\n").trim();
 
     // Into the vendor's own thread, so their reply comes back into the inbox

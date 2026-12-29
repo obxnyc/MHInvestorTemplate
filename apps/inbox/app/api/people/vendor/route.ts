@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireStaff } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { WORKERS } from "@/lib/workers";
 import { toE164, isValidPhone } from "@/lib/twilio";
 
 export const runtime = "nodejs";
@@ -18,7 +19,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "not allowed" }, { status: 403 });
   }
 
-  const { id, fullName, company, phone, email, notes, preferred, trades, markets } =
+  const { id, fullName, company, phone, email, notes, preferred, trades, markets, employee } =
     await req.json();
   const name = String(fullName ?? "").trim();
   const typed = String(phone ?? "").trim();
@@ -39,11 +40,15 @@ export async function POST(req: Request) {
      `contacts.phone` is not null and unique, so it holds a key that is
      plainly not a number, the way intake already does. */
   let known: string | null = null;
+  /* Not said is left as it was: a screen that does not ask must not turn an
+     employee back into somebody who sends invoices. */
+  let party = employee === true ? "tech" : "vendor";
   if (id) {
-    const { data } = await db.from("contacts").select("id, phone")
-      .eq("id", String(id)).eq("party", "vendor").maybeSingle();
+    const { data } = await db.from("contacts").select("id, phone, party")
+      .eq("id", String(id)).in("party", WORKERS).maybeSingle();
     if (!data) return NextResponse.json({ error: "They are not on file any more." }, { status: 404 });
     known = data.phone;
+    if (typeof employee !== "boolean") party = data.party;
     if (e164 && e164 !== known) {
       const { data: taken } = await db.from("contacts").select("full_name")
         .eq("phone", e164).neq("id", String(id)).maybeSingle();
@@ -57,7 +62,7 @@ export async function POST(req: Request) {
     }
   } else if (!e164) {
     const { data: same } = await db.from("contacts").select("id")
-      .eq("party", "vendor").ilike("full_name", name.replace(/[%_\\]/g, "\\$&")).limit(1);
+      .in("party", WORKERS).ilike("full_name", name.replace(/[%_\\]/g, "\\$&")).limit(1);
     if (same?.length) {
       return NextResponse.json({ error: `${name} is already on file.` }, { status: 409 });
     }
@@ -67,7 +72,7 @@ export async function POST(req: Request) {
     .upsert({
       phone: known ?? (e164 || `none:${crypto.randomUUID()}`),
       full_name: name,
-      party: "vendor",
+      party,
       company: String(company ?? "").trim() || null,
       email: String(email ?? "").trim().toLowerCase() || null,
       notes: String(notes ?? "").trim() || null,

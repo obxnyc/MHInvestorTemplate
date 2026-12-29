@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { BUCKET, MAX_KEEP_BYTES, keepableExtension, safeName } from "@/lib/media";
 import { parseMoney, money } from "@/lib/invoices";
+import { isEmployee } from "@/lib/workers";
+import { onJob } from "@/lib/on-job";
 import { mailList } from "@/lib/mail-list";
 import { sendEmailChecked } from "@/lib/notify";
 
@@ -30,8 +32,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
 
   const db = supabaseAdmin();
   const { data: vendor } = await db
-    .from("contacts").select("id, full_name").eq("jobs_token", token).maybeSingle();
+    .from("contacts").select("id, full_name, party").eq("jobs_token", token).maybeSingle();
   if (!vendor) return NextResponse.json({ error: "not found" }, { status: 404 });
+
+  if (isEmployee(vendor.party)) return NextResponse.json({ error: "not found" }, { status: 404 });
 
   let form: FormData;
   try {
@@ -53,13 +57,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     }, { status: 400 });
   }
 
-  // The job has to be theirs. Checked against assigned_vendor rather than
-  // merely existing, or a token would be a licence to invoice any job in the
+  // The job has to be theirs. Asked of who is on it rather than
+  // merely whether it exists, or a token would be a licence to invoice any job in the
   // system by guessing its id.
   const { data: job } = await db.from("work_orders")
     .select("id, summary, unit_id, units(label, properties(name))")
-    .eq("id", jobId).eq("assigned_vendor", vendor.id).maybeSingle();
-  if (!job) return NextResponse.json({ error: "that job isn't yours" }, { status: 404 });
+    .eq("id", jobId).maybeSingle();
+  if (!job || !(await onJob(db, jobId, vendor.id))) return NextResponse.json({ error: "that job isn't yours" }, { status: 404 });
 
   // A correction must name a row on this same job, and the database will
   // refuse it without a reason. Checked here too so the vendor gets a

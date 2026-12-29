@@ -364,8 +364,8 @@ function PersonHere(
         <select value={party} onChange={(e) => setParty(e.target.value)}>
           <option value="current_tenant">Tenant</option>
           <option value="prospect">Looking to rent</option>
-          <option value="vendor">Trade or vendor</option>
-          <option value="tech">Our crew</option>
+          <option value="vendor">Vendor</option>
+          <option value="tech">Employee</option>
           <option value="owner">Owner</option>
           <option value="other">Someone else</option>
         </select>

@@ -15,16 +15,17 @@ import PlaceNeeded from "@/components/PlaceNeeded";
 import SplitJob from "@/components/SplitJob";
 import Attachment from "@/components/Attachment";
 
-type Said = { id: string; mine: boolean; body: string; at: string; failed: boolean };
+type Said = { id: string; mine: boolean; body: string; at: string; failed: boolean; delivered: boolean };
 type File_ = { path: string; src: string | null };
 type Detail = {
   events: { id: string; at: string; kind: string; body: string; who: string | null }[];
-  tenantSaid: Said[]; vendorSaid: Said[]; vendorThread: string | null;
+  tenantSaid: Said[];
+  vendors: { id: string; name: string; seenAt: string | null; thread: string | null; said: Said[] }[];
   before: File_[]; after: File_[]; waiver: string | null; rmIssue: string | null;
 };
 
 /** What the box at the top is asking for. */
-type Mode = Exclude<Need, null | "check" | "follow" | "wrap"> | "done" | "been" | "later" | "tenant" | "cancel" | "ask" | "split" | "rest";
+type Mode = Exclude<Need, null | "check" | "follow" | "wrap"> | "done" | "been" | "later" | "tenant" | "cancel" | "ask" | "split" | "add" | "rest";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", {
   timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric",
@@ -123,6 +124,10 @@ export default function JobPanel(
   /* Asked once the history is in, because "Keep as one" is written there. */
   const problems = shut || !detail || detail.events.some((e) => e.body === KEPT_WHOLE)
     ? [] : problemsIn(job.summary, job.detail);
+  const opened = (id: string | null) => {
+    const at = detail?.vendors.find((v) => v.id === id)?.seenAt;
+    return at ? ` · opened their link ${when(at)}` : "";
+  };
   const label = (id: string | null) => desk.trades.find((t) => t.id === id)?.label ?? null;
   const siblings = job.requestId ? desk.jobs.filter((j) => j.id !== job.id
     && j.requestId === job.requestId && j.status !== "cancelled" && j.id !== twin?.id) : [];
@@ -141,6 +146,7 @@ export default function JobPanel(
     tenant: `Notify ${first(job.tenant?.name)}`,
     cancel: "Cancel work order",
     split: "Split into separate work orders",
+    add: "Add another person",
     rest: step.say,
   };
 
@@ -384,6 +390,11 @@ export default function JobPanel(
                     onSplit={(parts) => void act({ action: "split", parts }, start(step))} />
         )}
 
+        {mode === "add" && (
+          <AddHelper key={job.helpers.length} job={job} desk={desk} busy={busy} reload={reload}
+                     onGo={(b) => void act({ action: "add", ...b }, start(step))} />
+        )}
+
         {mode === "cancel" && (
           <Sentence busy={busy} label="Reason for cancelling" button="Cancel work order" min={3}
                     onSave={(note) => void act({ action: "cancel", note }, "rest")} />
@@ -452,6 +463,30 @@ export default function JobPanel(
         </>}
       </section>
 
+      {(job.who || job.helpers.length > 0) && (
+        <section className="jpsec">
+          <h3>People on this work order</h3>
+          <ul className="jppeople">
+            {job.who && <li><b>{job.who}</b><span>Main contact{opened(job.vendorId)}</span></li>}
+            {job.helpers.map((h) => (
+              <li key={h.id}>
+                <b>{h.name}</b>
+                <span>{h.textedAt ? `Texted ${when(h.textedAt)}` : "Added"}{opened(h.id)}</span>
+                {!shut && desk.canEdit && (
+                  <button type="button" className="linkbtn" disabled={busy} aria-label={`Remove ${h.name}`}
+                          onClick={() => void act({ action: "remove", toKind: h.kind, toId: h.id })}>Remove</button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {!shut && desk.canEdit && job.who && mode !== "add" && (
+            <button type="button" className="linkbtn" onClick={() => { setSaid(null); setMode("add"); }}>
+              + Add another person
+            </button>
+          )}
+        </section>
+      )}
+
       <section className="jpsec">
         <h3>Reported issue</h3>
         <p className="jpwords">{words && words !== title ? words : title}</p>
@@ -476,19 +511,19 @@ export default function JobPanel(
         </section>
       )}
 
-      {job.vendorId && (
-        <section className="jpsec">
-          <h3>Messages with {who}</h3>
-          <Lines lines={detail?.vendorSaid ?? null} them={who} none="No messages yet." />
-          {detail?.vendorThread && (
-            <Link className="linkbtn" href={`/c/${detail.vendorThread}`}>View full conversation</Link>
+      {(detail?.vendors ?? []).map((v) => (
+        <section className="jpsec" key={v.id}>
+          <h3>Messages with {v.name}</h3>
+          <Lines lines={v.said} them={first(v.name)} none="No messages yet." />
+          {v.thread && (
+            <Link className="linkbtn" href={`/c/${v.thread}`}>View full conversation</Link>
           )}
         </section>
-      )}
+      ))}
 
       {detail && (detail.after.length > 0 || detail.waiver) && (
         <section className="jpsec">
-          <h3>Completed work</h3>
+          <h3>{shut ? "Completed work" : "Photos from the work"}</h3>
           {detail.waiver && <p className="jpwords">{detail.waiver}</p>}
           <Shots files={detail.after} />
         </section>
@@ -576,8 +611,8 @@ function Assign(
             <label className="steplab">Text message to {person}
               <textarea rows={5} value={draft} onChange={(e) => setDraft(e.target.value)} />
               <span className="stepwhy">
-                A link to their work orders is added at the end, where they can provide a date, photos
-                and the invoice.
+                A link to their work orders is added at the end, where they can provide a date
+                {vendor.employee ? ", notes and photos" : ", photos and the invoice"}.
               </span>
             </label>
           )}
@@ -620,6 +655,56 @@ function Assign(
           <button type="button" className="linkbtn" onClick={() => onDone(went)}>Work completed</button>
         </p>
       )}
+    </>
+  );
+}
+
+/** Somebody going as well. They get a link of their own, so what they send is
+ *  under their name and they see only what they are on. */
+function AddHelper(
+  { job, desk, busy, reload, onGo }: {
+    job: DeskRow; desk: Desk; busy: boolean; reload: () => Promise<void>;
+    onGo: (b: Record<string, unknown>) => void;
+  },
+) {
+  const on = new Set([job.vendorId, job.staffId, ...job.helpers.map((h) => h.id)]);
+  const [to, setTo] = useState("");
+  const [draft, setDraft] = useState(() =>
+    vendorDraft(job, job.tenant).replace("When are you available?", `You are working on this with ${job.who}.`));
+  const [kind, id] = to.split(":");
+  const vendor = kind === "contact" ? desk.vendors.find((v) => v.id === id) : undefined;
+  const person = vendor?.name ?? desk.staff.find((s) => s.id === id)?.name ?? "";
+  const go = (tell: "text" | "told") => onGo({ toKind: kind, toId: id, tell, text: draft });
+  return (
+    <>
+      <PersonPick offers={[]} vendors={desk.vendors.filter((v) => !on.has(v.id))}
+                  staff={desk.staff.filter((s) => !on.has(s.id))} trades={desk.trades}
+                  tradeId="" value={to} onChange={setTo} onAdded={reload} />
+      {to && vendor?.canText && (
+        <label className="steplab">Text message to {person}
+          <textarea rows={5} value={draft} onChange={(e) => setDraft(e.target.value)} />
+          <span className="stepwhy">A personal link is added at the end. Photos and notes sent from it are recorded under {person}.</span>
+        </label>
+      )}
+      {to && (
+        <div className="stepacts">
+          {vendor?.canText && (
+            <button type="button" className="btn pri" disabled={busy} onClick={() => go("text")}>
+              {busy ? "Sending…" : `Text ${person}`}
+            </button>
+          )}
+          <button type="button" className={vendor?.canText ? "btn" : "btn pri"} disabled={busy} onClick={() => go("told")}>
+            {vendor?.canText ? "Already notified" : kind === "staff" ? `Add ${person}` : `Add ${person} without a text`}
+          </button>
+        </div>
+      )}
+      {vendor && !vendor.canText && (
+        <p className="stepwhy">
+          There is no mobile number for {person}, so no link can be sent. Add the number
+          on <Link href="/people?tab=vendors">the vendor list</Link>.
+        </p>
+      )}
+      {to && kind === "staff" && <p className="stepwhy">{person} will be notified in the app.</p>}
     </>
   );
 }
@@ -890,7 +975,7 @@ function Lines({ lines, them, none }: { lines: Said[] | null; them: string; none
       {lines.map((m) => (
         <li key={m.id} className={m.mine ? "mine" : ""}>
           <b>{m.mine ? "Us" : them}</b> {m.body}
-          <small>{when(m.at)}{m.failed ? " · did not go through" : ""}</small>
+          <small>{when(m.at)}{m.failed ? " · did not go through" : m.mine && m.delivered ? " · delivered" : ""}</small>
         </li>
       ))}
     </ul>
