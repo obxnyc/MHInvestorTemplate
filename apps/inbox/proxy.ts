@@ -40,6 +40,8 @@ const PUBLIC = [/^\/login/, /^\/signin/, /^\/auth/, /^\/apply/, /^\/criteria/,
                    token in the link is what stands between a stranger and
                    this, which is why it is 32 random bytes and expires. */
                 /^\/sign\//, /^\/api\/sign\//,
+                /* A tenant choosing when somebody may come. Same reason. */
+                /^\/visit\//,
                 /* The faces a typed signature is written in, and the one
                    the documents are set in. Sent to the sign page as much
                    as to the office, and neither is private. */

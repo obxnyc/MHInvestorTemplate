@@ -176,7 +176,7 @@ const CALLS = [
 
 /** A work order with every column the maintenance screen asks for. */
 const WO = (o) => ({ detail: null, trade_id: null, assigned_vendor: null, assigned_tech: null,
-  scheduled_for: null, due_at: null, follow_up_at: null, finding: null, completed_at: null, cost_cents: null, invoice_ref: null, source_message: null,
+  scheduled_for: null, visit_ends_at: null, visit_reminders: true, due_at: null, follow_up_at: null, finding: null, completed_at: null, cost_cents: null, invoice_ref: null, source_message: null,
   reported_photos: [], completion_photos: [], completion_waiver: null, ...o });
 
 const TABLES = {
@@ -244,6 +244,7 @@ const TABLES = {
       completed_at: iso(now - 60 * 24 * 3600e3), created_at: iso(now - 61 * 24 * 3600e3) }),
   ],
   /* One shared, so "only the main person's" and "everybody's" differ. */
+  visit_requests: [], visit_texts: [],
   work_order_helpers: [
     { id: "wh1", work_order_id: "w2", contact_id: "vn1", staff_id: null, added_by: DESK,
       added_at: iso(now - 864e5), texted_at: iso(now - 864e5) },
@@ -838,6 +839,10 @@ createServer((req, res) => {
           message: `relation "public.${table}" does not exist`,
           hint: null, details: null });
       }
+      /* The key is what stops a reminder going twice. */
+      if (table === "visit_texts" && made.some((r) => TABLES.visit_texts.some((x) => x.key === r.key))) {
+        return send(409, { code: "23505", message: "duplicate key value", hint: null, details: null });
+      }
       /* An upsert replaces (or, with ignore-duplicates, skips) the row its
          on_conflict columns name -- appending it made a second settings row,
          and `maybeSingle` on two rows is an error the real database never gives. */
@@ -902,7 +907,19 @@ createServer((req, res) => {
             match = false; break;
           }
         }
-        if (match) { Object.assign(row, patch); hit.push(row); }
+        if (match) {
+          const was = { ...row };
+          Object.assign(row, patch); hit.push(row);
+          /* The trigger in 083: a visit that moves loses its window, and one
+             that is scheduled or finished settles what was being asked. */
+          if (table === "work_orders") {
+            if (row.scheduled_for !== was.scheduled_for && row.visit_ends_at === was.visit_ends_at) row.visit_ends_at = null;
+            if ((row.scheduled_for && row.scheduled_for !== was.scheduled_for)
+                || (row.status !== was.status && ["done", "cancelled", "in_progress", "needs_parts"].includes(row.status))) {
+              for (const q of TABLES.visit_requests) if (q.work_order_id === row.id) q.step = "settled";
+            }
+          }
+        }
       }
       const accept = req.headers.accept ?? "";
       return send(200, accept.includes("vnd.pgrst.object") ? (hit[0] ?? null) : hit);
@@ -935,6 +952,11 @@ createServer((req, res) => {
          matched every shift, the first one came back -- a shift that ended
          hours ago -- and the context line the whole feature exists for was
          never exercised. */
+      const edge = k === "scheduled_for" && /^(gte|lte)\.(.*)$/.exec(v);
+      if (edge) {
+        rows = rows.filter((r) => r[k] && (edge[1] === "gte" ? Date.parse(r[k]) >= Date.parse(edge[2]) : Date.parse(r[k]) <= Date.parse(edge[2])));
+        continue;
+      }
       const isNull = /^is\.null$/.test(v);
       const isNotNull = /^not\.is\.null$/.test(v);
       if (isNull || isNotNull) {
@@ -983,6 +1005,12 @@ createServer((req, res) => {
           || (got === true && want === "true") || (got === false && want === "false");
       });
     }
+    /* "The last question asked" is an order and a limit, and without it the
+       first row stood in for the last. */
+    if (table === "visit_requests" && url.searchParams.get("order")?.startsWith("asked_at.desc")) {
+      rows = [...rows].sort((a, b) => Date.parse(b.asked_at) - Date.parse(a.asked_at)).slice(0, Number(url.searchParams.get("limit") ?? 1e9));
+    }
+    if (table === "conversations" && url.searchParams.get("limit") === "1") rows = rows.slice(0, 1);
     // PostgREST answers a `.single()` with an object; supabase-js asks for it
     // with this header, so honouring it is what stops pages throwing.
     /* EMBEDS. PostgREST returns a joined row under the alias asked for, and

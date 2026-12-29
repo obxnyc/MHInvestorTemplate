@@ -14,7 +14,7 @@ const bare = (s) => s.replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/[^\n]*/g, "");
 
 /* The real files, compiled side by side: desk.ts leans on two others. */
 const out = mkdtempSync(join(tmpdir(), "desk-"));
-for (const f of ["desk", "jobs", "intake-view", "prompts", "split"]) {
+for (const f of ["desk", "jobs", "intake-view", "prompts", "split", "visit-talk", "office-hours", "zone"]) {
   writeFileSync(join(out, `${f}.mjs`), ts.transpileModule(read(`lib/${f}.ts`), {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   }).outputText.replace(/from "\.\/([\w-]+)"/g, 'from "./$1.mjs"'));
@@ -288,6 +288,20 @@ t("the thread offers the ticket that is there before a new one", () => {
     () => /Boolean\(job\.vendorId \|\| job\.staffId\) && Boolean\(visitAt\(job\)\)/.test(panel));
   t("a form that is open says it is not saved", () => /className="unsaved"/.test(panel) && /\["been", "later", "done", "date"\]/.test(panel));
 }
+
+/* The tenant cancelled. It comes before every date, and nothing is scheduled
+   until a window is confirmed. */
+const off = (o, step, extra = {}) => D.nextStep(job({ ...David, status: "assigned", assignedAt: at(-1), ask: { step, at: at(-2), from: null, to: null, ...o }, ...extra }), NOW);
+t("a window asked for waits on us, and says which", () => { const s = off({ from: "2026-12-31T18:00:00Z", to: "2026-12-31T23:00:00Z" }, "proposed");
+  return s.tab === "you" && s.need === "window" && s.say === "Confirm Thursday, December 31, 1:00 PM to 6:00 PM"; });
+t("a repair the tenant says is gone is closed by the office", () => off({}, "gone").need === "gone");
+t("cancelled with no reason given is a call to make", () => off({}, "why").need === "call" && off({}, "other").need === "call");
+t("a tenant choosing a time is waited for, for a day", () => off({}, "window").tab === "waiting" && off({ at: at(-30) }, "window").tab === "you");
+t("a visit back on the schedule ends all of it", () => off({}, "other", { status: "scheduled", scheduledFor: at(24) }).tab === "waiting");
+t("a five-hour window is not missed in the middle of it", () =>
+  D.nextStep(job({ ...David, status: "scheduled", scheduledFor: at(-4.5), visitEndsAt: at(0.5) }), NOW).tab === "waiting"
+  && D.nextStep(job({ ...David, status: "scheduled", scheduledFor: at(-10), visitEndsAt: at(-5) }), NOW).need === "check");
+t("an email is not asked for a number", () => !/Reply 1/.test(D.tenantDraft(job({ ...David, status: "scheduled", scheduledFor: at(24) }), "Tammy", false)));
 
 for (const [n, ok] of checks) console.log(`${ok ? "  ok " : "FAIL "} ${n}`);
 const bad = checks.filter(([, ok]) => !ok).length;

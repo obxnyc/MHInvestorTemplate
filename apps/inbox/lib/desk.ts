@@ -11,6 +11,7 @@
  */
 import { urgencyFromText } from "./jobs";
 import { readIntake } from "./intake-view";
+import { placeSaid, say as visitWords, windowSaid, type TalkStep } from "./visit-talk";
 
 /** What a duplicate's history says once it is combined, now and before the
  *  wording changed. */
@@ -55,7 +56,15 @@ export type DeskJob = {
   conversationId: string | null;
   /** The tenant's thread is still open. */
   threadOpen: boolean;
+  /** The end of the arrival window, where the visit has one. */
+  visitEndsAt?: string | null;
+  /** Where the tenant has got to about the visit, once they have cancelled it. */
+  ask?: { step: TalkStep; at: string; from: string | null; to: string | null } | null;
 };
+
+/** A row of `visit_requests`, as the desk reads it. */
+export const askOf = (a?: { step: string; asked_at: string; want_from: string | null; want_to: string | null }): DeskJob["ask"] =>
+  a ? { step: a.step as TalkStep, at: a.asked_at, from: a.want_from, to: a.want_to } : null;
 
 const DAY = 864e5;
 
@@ -190,7 +199,9 @@ export function tradeFromText(summary: string, detail?: string | null): string |
 /* -------------------------------------------------------- what it needs */
 
 export type Need =
-  | "place" | "assign" | "date" | "check" | "follow" | "parts" | "wrap" | null;
+  | "place" | "assign" | "date" | "check" | "follow" | "parts" | "wrap"
+  /** A window to confirm, a repair the tenant says is gone, a tenant to call. */
+  | "window" | "gone" | "call" | null;
 
 export type Step = {
   tab: "you" | "waiting" | "done";
@@ -210,8 +221,8 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", {
 /** A morning visit is not late at five past nine. */
 export const VISIT_GRACE = 4 * 3600e3;
 
-const missed = (j: Pick<DeskJob, "scheduledFor" | "dueAt">, now: number) => {
-  const at = visitAt(j);
+const missed = (j: Pick<DeskJob, "scheduledFor" | "dueAt" | "visitEndsAt">, now: number) => {
+  const at = j.scheduledFor && j.visitEndsAt ? j.visitEndsAt : visitAt(j);
   return at !== null && Date.parse(at) + VISIT_GRACE < now;
 };
 
@@ -243,6 +254,19 @@ export function nextStep(j: DeskJob, now = Date.now()): Step {
   if (!j.unitId) return { tab: "you", need: "place", say: "Confirm the address" };
   if (!j.vendorId && !j.staffId) {
     return { tab: "you", need: "assign", say: "Assign vendor" };
+  }
+  /* THE TENANT CANCELLED. Nothing is scheduled until a window they asked for
+     is confirmed, so this comes before every date. */
+  if (j.ask && !j.scheduledFor) {
+    const { step, at, from, to } = j.ask;
+    if (step === "proposed" && from && to) return { tab: "you", need: "window", say: `Confirm ${windowSaid(from, to)}` };
+    if (step === "gone") return { tab: "you", need: "gone", say: "Tenant says the issue no longer exists" };
+    if (step === "window") {
+      return now - Date.parse(at) > DAY
+        ? { tab: "you", need: "call", say: "Tenant has not chosen a new time" }
+        : { tab: "waiting", need: null, say: "Awaiting a new time from the tenant" };
+    }
+    if (step === "why" || step === "other") return { tab: "you", need: "call", say: "Tenant cancelled the visit" };
   }
   /* A reminder somebody set is kept, whatever else the job is waiting on.
      Moving the job along clears it. */
@@ -393,8 +417,13 @@ export function vendorDraft(
  * one. Drafts only; a person presses Send.
  */
 export function tenantDraft(
-  j: Pick<DeskJob, "summary" | "detail" | "status" | "scheduledFor" | "vendorId" | "staffId">,
+  j: Pick<DeskJob, "summary" | "detail" | "status" | "scheduledFor" | "vendorId" | "staffId">
+    & Partial<Pick<DeskJob, "visitEndsAt" | "where" | "who">>
+    /** Everybody going, where more than one is. */
+    & { going?: (string | null)[] },
   tenantName: string | null,
+  /** Whether it goes by text, where "1" and "2" are read. An email is not. */
+  numbered = true,
 ): string {
   const hi = `Hi${first(tenantName) ? ` ${first(tenantName)}` : ""}, this is Larabee Homes.`;
   const about = `"${jobTitle(j.summary, j.detail)}"`;
@@ -408,6 +437,11 @@ export function tenantDraft(
     return `${hi} A technician has visited about ${about}, and the work is not yet complete. ${j.scheduledFor
       ? `The return visit is scheduled for ${visit(j.scheduledFor)}. Please reply here if that time does not work for you.`
       : "We will text you once the return visit is scheduled."}`;
+  }
+  if (j.scheduledFor && numbered) {
+    const [property, label] = (j.where ?? "").split(" · ");
+    return visitWords.tenantVisit({ tenant: tenantName, who: j.going ?? [j.who ?? null],
+      place: placeSaid(property, label) ?? "your home", from: j.scheduledFor, to: j.visitEndsAt ?? null });
   }
   if (j.scheduledFor) {
     return `${hi} A visit about ${about} is scheduled for ${visit(j.scheduledFor)}. Please reply here if that time does not work for you.`;

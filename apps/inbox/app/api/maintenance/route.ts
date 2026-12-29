@@ -4,7 +4,8 @@ import { canSeeOffice, isDesk, labelOf } from "@/lib/roles";
 import { prettyPhone, realPhone } from "@/lib/format";
 import { reachFor } from "@/lib/reachable";
 import { isEmployee, WORKERS } from "@/lib/workers";
-import { COMBINED, WRAP_DAYS, type DeskJob, type DeskVendor } from "@/lib/desk";
+import { askOf, COMBINED, WRAP_DAYS, type DeskJob, type DeskVendor } from "@/lib/desk";
+import { OFF } from "@/lib/visit-talk";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,10 +20,12 @@ export type DeskRow = DeskJob & {
   evidence: number; proof: number;
   /** Anybody on it besides the main person. */
   helpers: Helper[];
+  /** Whether everybody is reminded before the visit. */
+  reminders: boolean;
 };
 export type Helper = { kind: "contact" | "staff"; id: string; name: string; textedAt: string | null };
 
-const JOB = "id, summary, detail, status, urgency, trade_id, unit_id, assigned_vendor, assigned_tech, scheduled_for, due_at, created_at, completed_at, conversation_id, source_message, cost_cents, invoice_ref, follow_up_at, finding, reported_photos, completion_photos, units(label, property_id, properties(name, market_id)), vendor:assigned_vendor(full_name, company), tech:assigned_tech(full_name), conversations(status, place_hint, contacts(id, full_name, phone, email))";
+const JOB = "id, summary, detail, status, urgency, trade_id, unit_id, assigned_vendor, assigned_tech, scheduled_for, visit_ends_at, visit_reminders, due_at, created_at, completed_at, conversation_id, source_message, cost_cents, invoice_ref, follow_up_at, finding, reported_photos, completion_photos, units(label, property_id, properties(name, market_id)), vendor:assigned_vendor(full_name, company), tech:assigned_tech(full_name), conversations(status, place_hint, contacts(id, full_name, phone, email))";
 
 /**
  * Everything the maintenance screen draws, in one answer.
@@ -38,7 +41,7 @@ export async function GET() {
   }
 
   const db = await supabaseServer();
-  const [open, shut, trades, vendors, people, twins, extra] = await Promise.all([
+  const [open, shut, trades, vendors, people, twins, extra, asks] = await Promise.all([
     db.from("work_orders").select(JOB)
       .not("status", "in", "(done,cancelled)").order("created_at").limit(1000),
     db.from("work_orders").select(JOB)
@@ -51,8 +54,10 @@ export async function GET() {
     db.from("staff").select("id, full_name, role").eq("active", true).order("full_name"),
     db.from("work_order_events").select("work_order_id").eq("kind", "cancelled").in("body", COMBINED),
     db.from("work_order_helpers").select("work_order_id, contact_id, staff_id, texted_at").order("added_at").limit(1000),
+    db.from("visit_requests").select("work_order_id, step, asked_at, want_from, want_to")
+      .in("step", OFF).limit(1000),
   ]);
-  const failed = open.error ?? shut.error ?? trades.error ?? vendors.error ?? people.error ?? twins.error ?? extra.error;
+  const failed = open.error ?? shut.error ?? trades.error ?? vendors.error ?? people.error ?? twins.error ?? extra.error ?? asks.error;
   if (failed) {
     return NextResponse.json(
       { error: `The jobs could not be read: ${failed.message}` }, { status: 500 });
@@ -68,6 +73,7 @@ export async function GET() {
       textedAt: h.texted_at }]);
   }
 
+  const asked = new Map((asks.data ?? []).map((a) => [a.work_order_id as string, a]));
   const combined = new Set((twins.data ?? []).map((e) => e.work_order_id as string));
   const rows = [...(open.data ?? []), ...(shut.data ?? [])];
   const cut = Date.now() - WRAP_DAYS * 864e5;
@@ -126,6 +132,8 @@ export async function GET() {
       evidence: (r.reported_photos ?? []).length,
       proof: (r.completion_photos ?? []).length,
       helpers: beside.get(r.id) ?? [],
+      visitEndsAt: r.visit_ends_at, reminders: r.visit_reminders !== false,
+      ask: askOf(asked.get(r.id)),
     };
   });
 

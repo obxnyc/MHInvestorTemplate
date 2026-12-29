@@ -4460,6 +4460,15 @@ button.edrow.dbo:hover{background:var(--sunk)}
 .jpnote input{flex:1 1 auto;min-width:0}
 .stepbox .unplaced{margin:0}
 .jobwhen{margin:.8rem 0;font-size:.95rem}
+.jpremind{margin:.7rem 0 .4rem;font-size:.86rem;color:var(--ink-2)}
+.jpwindow{margin:.2rem 0;font-size:1.05rem}
+/* A tenant choosing a window, on a phone, once. */
+.visitday{border:0;margin:0 0 1.1rem;padding:0;min-width:0;display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.5rem}
+.visitday legend{padding:0;margin-bottom:.4rem;font-weight:700}
+.visitday .btn,.visitsend .btn{min-height:2.9rem;white-space:normal}
+.visitsend{position:sticky;bottom:0;padding:.8rem 0;background:var(--page)}
+.visitsend .btn{width:100%}
 
 /* ---- the thread header's one menu, and unread as a dot ---- */
 .threadmore{position:relative;display:inline-flex}

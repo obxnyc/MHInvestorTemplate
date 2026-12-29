@@ -7,6 +7,7 @@ import {
   visitAt, type Need, type Step,
 } from "@/lib/desk";
 import { KEPT_WHOLE, problemsIn } from "@/lib/split";
+import { clock, reminderAt, visitSaid, windowSaid } from "@/lib/visit-talk";
 import type { DeskRow } from "@/app/api/maintenance/route";
 import { TABS, type Desk } from "@/components/MaintenanceDesk";
 import { DayTime, PersonPick, dayOf, toInstant } from "@/components/JobPeople";
@@ -25,7 +26,7 @@ type Detail = {
 };
 
 /** What the box at the top is asking for. */
-type Mode = Exclude<Need, null | "check" | "follow" | "wrap"> | "done" | "been" | "later" | "tenant" | "cancel" | "ask" | "split" | "add" | "rest";
+type Mode = Exclude<Need, null | "check" | "follow" | "wrap"> | "newtime" | "done" | "been" | "later" | "tenant" | "cancel" | "ask" | "split" | "add" | "rest";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", {
   timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric",
@@ -79,7 +80,7 @@ export default function JobPanel(
   /* The job moved while it was open -- the vendor gave a date, somebody else
      finished it. The box follows, and a half-written message is left alone
      when nothing that decides the box has changed. */
-  const at = `${job.status}|${step.need}|${job.unitId}|${job.followUpAt}`;
+  const at = `${job.status}|${step.need}|${job.unitId}|${job.followUpAt}|${job.ask?.step}|${job.ask?.from}`;
   const was = useRef(at);
   const own = useRef(false);
   useEffect(() => {
@@ -120,6 +121,7 @@ export default function JobPanel(
   const shut = job.status === "done" || job.status === "cancelled";
   const canTell = job.reach.by !== "none" && Boolean(job.conversationId);
   const tell: Mode = canTell ? "tenant" : "rest";
+  const texts = canTell && job.reach.by === "sms";
   const twin = twinOf(job, desk.jobs);
   /* Asked once the history is in, because "Keep as one" is written there. */
   const problems = shut || !detail || detail.events.some((e) => e.body === KEPT_WHOLE)
@@ -147,6 +149,10 @@ export default function JobPanel(
     cancel: "Cancel work order",
     split: "Split into separate work orders",
     add: "Add another person",
+    window: "Confirm the window the tenant asked for",
+    gone: step.say,
+    call: step.say,
+    newtime: `Ask ${first(job.tenant?.name)} for a new time`,
     rest: step.say,
   };
 
@@ -336,6 +342,71 @@ export default function JobPanel(
           </div>
         )}
 
+        {mode === "window" && job.ask?.from && job.ask.to && (
+          <>
+            <p className="jpwindow"><b>{windowSaid(job.ask.from, job.ask.to)}</b></p>
+            <p className="stepwhy">
+              Nothing is scheduled until this is confirmed. {who} can also confirm it from their link.
+              {" "}{first(job.tenant?.name)} is texted either way.
+            </p>
+            <div className="stepacts">
+              <button type="button" className="btn pri" disabled={busy}
+                      onClick={() => void act({ action: "window", ok: true, from: job.ask!.from }, "rest")}>
+                {busy ? "Saving…" : "Confirm window"}
+              </button>
+              <button type="button" className="btn" disabled={busy}
+                      onClick={() => void act({ action: "window", ok: false, from: job.ask!.from }, "rest")}>
+                Decline and ask for another
+              </button>
+            </div>
+          </>
+        )}
+
+        {mode === "gone" && (
+          <>
+            <p className="stepwhy">
+              {first(job.tenant?.name)} cancelled the visit because the repair is no longer needed.
+              Close the work order if you agree.
+            </p>
+            <div className="stepacts">
+              <button type="button" className="btn pri" disabled={busy}
+                      onClick={() => void act({ action: "cancel", note: "The tenant says the issue no longer exists" }, "rest")}>
+                {busy ? "Saving…" : "Close work order"}
+              </button>
+              <button type="button" className="btn" onClick={() => setMode("date")}>Still needed, schedule visit</button>
+            </div>
+          </>
+        )}
+
+        {mode === "call" && (
+          <>
+            <p className="stepwhy">
+              {job.tenant?.tel ? <>Call {first(job.tenant.name)} on <a href={`tel:${job.tenant.tel}`}>{job.tenant.phone}</a>. </> : null}
+              The visit is off the schedule.
+            </p>
+            <div className="stepacts">
+              <button type="button" className="btn pri" onClick={() => setMode("date")}>Schedule visit</button>
+              {texts && <button type="button" className="btn" onClick={() => setMode("newtime")}>Ask for a new time</button>}
+            </div>
+          </>
+        )}
+
+        {mode === "newtime" && (
+          <>
+            <p className="stepwhy">
+              {first(job.tenant?.name)} is texted a link to choose a day and a 5-hour window. It is not
+              scheduled until you or {who} confirms it.
+              {job.scheduledFor && ` The visit on ${visitSaid(job.scheduledFor, job.visitEndsAt)} comes off the schedule, and everyone assigned is notified.`}
+            </p>
+            <div className="stepacts">
+              <button type="button" className="btn pri" disabled={busy}
+                      onClick={() => void act({ action: "new-time" }, "rest")}>
+                {busy ? "Sending…" : `Text ${first(job.tenant?.name)}`}
+              </button>
+            </div>
+          </>
+        )}
+
         {mode === "parts" && (job.status === "needs_parts" ? (
           <div className="stepacts">
             <button type="button" className="btn pri" onClick={() => setMode("date")}>Yes, schedule visit</button>
@@ -433,6 +504,11 @@ export default function JobPanel(
               {job.scheduledFor ? "Reschedule" : "Schedule visit"}
             </button>
           )}
+          {!shut && job.who && texts && mode !== "newtime" && mode !== "call" && (
+            <button type="button" className="linkbtn" onClick={() => { setSaid(null); setMode("newtime"); }}>
+              Ask {first(job.tenant?.name)} for a new time
+            </button>
+          )}
           {!shut && job.who && mode !== "later" && mode !== "ask" && (
             <button type="button" className="linkbtn" onClick={() => setMode("later")}>Set follow-up</button>
           )}
@@ -479,6 +555,11 @@ export default function JobPanel(
               </li>
             ))}
           </ul>
+          {!shut && job.who && job.scheduledFor && Date.parse(job.scheduledFor) > Date.now()
+            && job.status !== "needs_parts" && (
+            <Reminders job={job} desk={desk} busy={busy}
+                       onSet={(on) => void act({ action: "reminders", on }, mode)} />
+          )}
           {!shut && desk.canEdit && job.who && mode !== "add" && (
             <button type="button" className="linkbtn" onClick={() => { setSaid(null); setMode("add"); }}>
               + Add another person
@@ -550,6 +631,37 @@ export default function JobPanel(
         )}
       </section>
     </article>
+  );
+}
+
+/** Who is reminded before the visit, and who cannot be. */
+function Reminders(
+  { job, desk, busy, onSet }: { job: DeskRow; desk: Desk; busy: boolean; onSet: (on: boolean) => void },
+) {
+  const people = [
+    { id: job.vendorId ?? job.staffId, name: job.who!, staff: !job.vendorId },
+    ...job.helpers.map((h) => ({ id: h.id as string | null, name: h.name, staff: h.kind === "staff" })),
+  ];
+  const texted = (p: (typeof people)[number]) =>
+    p.staff || Boolean(desk.vendors.find((v) => v.id === p.id)?.canText);
+  const all = [...(job.tenant ? [{ name: first(job.tenant.name), ok: job.reach.by === "sms" }] : []),
+    ...people.map((p) => ({ name: p.name, ok: texted(p) }))];
+  const go = all.filter((p) => p.ok).map((p) => p.name), not = all.filter((p) => !p.ok).map((p) => p.name);
+  return (
+    <p className="jpremind">
+      {job.reminders ? (
+        <>
+          <b>Reminders at {clock(reminderAt(job.scheduledFor!))}</b>, 45 minutes before
+          {go.length ? `: ${go.join(", ")}.` : "."}
+          {not.length > 0 && <> No mobile number for {not.join(", ")}, so please call.</>}
+        </>
+      ) : <b>Reminders are off for this visit.</b>}{" "}
+      {desk.canEdit && (
+        <button type="button" className="linkbtn" disabled={busy} onClick={() => onSet(!job.reminders)}>
+          {job.reminders ? "Turn off reminders" : "Turn on reminders"}
+        </button>
+      )}
+    </p>
   );
 }
 
@@ -896,7 +1008,9 @@ function Finish(
 function TellTenant(
   { job, onSent, onSkip }: { job: DeskRow; onSent: () => Promise<void>; onSkip: () => void },
 ) {
-  const [text, setText] = useState(() => tenantDraft(job, job.tenant?.name ?? null));
+  const [text, setText] = useState(() => tenantDraft(
+    { ...job, going: [job.who, ...job.helpers.map((h) => h.name)] },
+    job.tenant?.name ?? null, job.reach.by === "sms"));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 

@@ -15,14 +15,19 @@ import { realPhone } from "./format";
  */
 export async function textVendor(
   db: SupabaseClient,
-  o: { contactId: string; phone: string | null; text: string; staffId: string;
-       base: string },
+  o: { contactId: string; phone: string | null; text: string;
+       /** Null for a text the app sent by itself. */
+       staffId: string | null; base: string;
+       /** Their conversation, where it is already known. */
+       threadId?: string;
+       /** What it said before it was put into their language. */
+       english?: string | null },
 ): Promise<{ ok: true; threadId: string } | { ok: false; error: string }> {
   const to = realPhone(o.phone);
   if (!to) return { ok: false, error: "There is no mobile number on file for them." };
   if (!canSmsFromLine(to)) return { ok: false, error: "That number can't be texted from our line." };
 
-  const { data: open, error: findError } = await db.from("conversations").select("id")
+  const { data: open, error: findError } = o.threadId ? { data: { id: o.threadId }, error: null } : await db.from("conversations").select("id")
     .eq("contact_id", o.contactId).neq("status", "closed")
     .order("last_message_at", { ascending: false }).limit(1).maybeSingle();
   if (findError) return { ok: false, error: findError.message };
@@ -54,11 +59,12 @@ export async function textVendor(
   const { error: writeError } = await db.from("messages").insert({
     conversation_id: threadId, direction: "outbound", body: o.text,
     twilio_sid: sid, status, sent_by: o.staffId,
+    ...(o.english ? { body_en: o.english } : {}),
   });
   if (writeError) console.error("vendor text not written to the thread", writeError);
   await db.from("conversations").update({
-    last_message_at: new Date().toISOString(), status: "open",
-    last_message_preview: o.text.slice(0, 160),
+    last_message_at: new Date().toISOString(), ...(o.threadId ? {} : { status: "open" }),
+    last_message_preview: (o.english ?? o.text).slice(0, 160),
   }).eq("id", threadId);
 
   return status === "failed"

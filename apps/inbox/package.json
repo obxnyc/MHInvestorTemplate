@@ -81,6 +81,8 @@
     "test:stale-token": "node lib/__fixtures__/stale-token-check.mjs",
     "test:auto-clock": "node lib/__fixtures__/auto-clock.test.mjs",
     "test:office-hours": "node lib/__fixtures__/office-hours.test.mjs",
+    "test:visit-talk": "node lib/__fixtures__/visit-talk.test.mjs",
+    "test:visits-db": "node lib/__fixtures__/visits-db-check.mjs",
     "test:auto-guard": "node lib/__fixtures__/auto-guard-check.mjs"
   },
   "dependencies": {

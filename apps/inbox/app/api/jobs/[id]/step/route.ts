@@ -11,9 +11,12 @@ import { COMBINED, jobTitle, jobWords, RETITLED, retitle } from "@/lib/desk";
 import { urgencyFromText } from "@/lib/jobs";
 import { linkLine, WORKERS } from "@/lib/workers";
 import { KEPT_WHOLE } from "@/lib/split";
+import { answerWindow, loadVisit, requestNewTime, tellEveryone } from "@/lib/visit-flow";
+import { say } from "@/lib/visit-talk";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const no = (error: string, status = 400) => NextResponse.json({ error }, { status });
 const day = (iso: string) => new Date(iso).toLocaleString("en-US", {
@@ -37,8 +40,9 @@ function instant(v: unknown): string | null | undefined {
  * Move a job along by one step, and write down that it happened.
  *
  * One route and not eight, so every step is allowed, checked and recorded the
- * same way. Nothing here texts anybody unless the request carries the words
- * the office approved: `assign` with `tell: "text"`.
+ * same way. A text goes only when the office approved the words (`assign` with
+ * `tell: "text"`), or where the owner asked for it to go by itself: a visit
+ * that is off, and the window a tenant asked for.
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const me = await requireStaff();
@@ -350,10 +354,41 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     case "cancel": {
       const why = text("note");
       if (why.length < 3) return no("Enter a reason for cancelling.");
-      const err = await save({ status: "cancelled", completed_at: new Date().toISOString() });
-      if (err) return no(err, 500);
+      const visit = await loadVisit(db, id);
+      const { data: took, error } = await db.from("work_orders")
+        .update({ status: "cancelled", completed_at: new Date().toISOString() })
+        .eq("id", id).eq("status", job.status).select("id");
+      if (error) return no(error.message, 500);
+      if (!took?.length) return no("This work order was just updated by someone else. Please review it again.", 409);
       await logJob(db, id, "cancelled", why, by);
-      return ok({ said: "Cancelled. You can reopen it from Completed." });
+      /* Somebody is on their way to a repair that is off. */
+      let told = "";
+      if (visit?.from && Date.parse(visit.to ?? visit.from) > Date.now() && visit.people.length) {
+        const missed = await tellEveryone(db, visit, publicBase(req), "the visit is off",
+          () => say.offForGood(visit.place, visit.from!, visit.to));
+        told = missed.length ? ` ${missed.join(" and ")} could not be notified, so please call them.`
+          : " Everyone assigned was notified.";
+      }
+      return ok({ said: `Cancelled.${told} You can reopen it from Completed.` });
+    }
+
+    case "window": {
+      if (typeof b.ok !== "boolean") return no("Confirm or decline the window.");
+      const out = await answerWindow(db, id, b.ok, { id: me.id, ...by }, publicBase(req), text("from") || null);
+      return "error" in out ? no(out.error, 409) : ok(out);
+    }
+
+    case "new-time": {
+      const out = await requestNewTime(db, id, by, publicBase(req));
+      return "error" in out ? no(out.error, 409) : ok(out);
+    }
+
+    case "reminders": {
+      const on = b.on === true;
+      const err = await save({ visit_reminders: on });
+      if (err) return no(err, 500);
+      await logJob(db, id, "note", `Visit reminders turned ${on ? "on" : "off"}`, by);
+      return ok({ said: on ? "Reminders are on." : "Reminders are off. No reminder will be sent." });
     }
 
     case "combine": {
@@ -362,7 +397,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       const otherId = text("otherId");
       if (!otherId || otherId === id) return no("Select the other work order.");
       const { data: other } = await db.from("work_orders")
-        .select("id, summary, detail, status, unit_id, conversation_id, assigned_vendor, assigned_tech, scheduled_for, due_at, follow_up_at, trade_id, reported_photos, completion_photos")
+        .select("id, summary, detail, status, unit_id, conversation_id, assigned_vendor, assigned_tech, scheduled_for, visit_ends_at, due_at, follow_up_at, trade_id, reported_photos, completion_photos")
         .eq("id", otherId).maybeSingle();
       if (!other || CLOSED.includes(other.status)) return no("That work order is already closed.", 409);
       if (!job.unit_id || other.unit_id !== job.unit_id) return no("Those are at two different homes.");
@@ -374,6 +409,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         ...(free ? { assigned_vendor: other.assigned_vendor, assigned_tech: other.assigned_tech,
                      status: other.status } : {}),
         scheduled_for: job.scheduled_for ?? other.scheduled_for,
+        ...(!job.scheduled_for && other.visit_ends_at ? { visit_ends_at: other.visit_ends_at } : {}),
         due_at: job.due_at ?? other.due_at,
         follow_up_at: job.follow_up_at ?? other.follow_up_at,
         trade_id: job.trade_id ?? other.trade_id,
