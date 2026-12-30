@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseServer, requireStaff } from "@/lib/supabase-server";
-import { canSeeOffice, isDesk, labelOf } from "@/lib/roles";
+import { canSeeOffice, canSeeRepairs, isDesk, labelOf } from "@/lib/roles";
+import { supabaseAdmin } from "@/lib/supabase-admin";
 import { prettyPhone, realPhone } from "@/lib/format";
 import { reachFor } from "@/lib/reachable";
 import { isEmployee, WORKERS } from "@/lib/workers";
@@ -36,11 +37,15 @@ const JOB = "id, summary, detail, status, urgency, trade_id, unit_id, assigned_v
 export async function GET() {
   const staff = await requireStaff();
   if (!staff) return NextResponse.json({ error: "not signed in" }, { status: 401 });
-  if (!canSeeOffice(staff.role)) {
+  if (!canSeeRepairs(staff.role)) {
     return NextResponse.json({ error: "not allowed" }, { status: 403 });
   }
 
-  const db = await supabaseServer();
+  /* Maintenance staff see every work order and none of the money. The database
+     shows them only their own rows, and a row policy cannot leave a column
+     out, so theirs is read here and the money taken off below. */
+  const office = canSeeOffice(staff.role);
+  const db = office ? await supabaseServer() : supabaseAdmin();
   const [open, shut, trades, vendors, people, twins, extra, asks] = await Promise.all([
     db.from("work_orders").select(JOB)
       .not("status", "in", "(done,cancelled)").order("created_at").limit(1000),
@@ -128,7 +133,7 @@ export async function GET() {
         : { by: "none", why: "This job did not come from a tenant, so there is nobody to message." },
       requestId: r.source_message,
       placeHint: convo?.place_hint ?? null,
-      costCents: r.cost_cents, invoiceRef: r.invoice_ref,
+      costCents: office ? r.cost_cents : null, invoiceRef: office ? r.invoice_ref : null,
       evidence: (r.reported_photos ?? []).length,
       proof: (r.completion_photos ?? []).length,
       helpers: beside.get(r.id) ?? [],
@@ -148,12 +153,18 @@ export async function GET() {
     };
   });
 
+  const employees = new Set((vendors.data ?? []).filter((v) => isEmployee(v.party))
+    .map((v) => (v.full_name ?? "").trim().toLowerCase()));
+
   return NextResponse.json({
     jobs, trades: trades.data ?? [], vendors: list,
     // Somebody whose job is the building or the desk. Showings and crew are
     // not sent to a repair from here.
-    staff: (people.data ?? []).filter((p) => p.role === "tech" || isDesk(p.role))
+    // An employee who also signs in is on the list once, as the Employee: that
+    // is the one who is texted.
+    staff: (people.data ?? []).filter((p) => isDesk(p.role)
+      || (p.role === "tech" && !employees.has(p.full_name.trim().toLowerCase())))
       .map((p) => ({ id: p.id, name: p.full_name, sub: labelOf(p.role) })),
-    canEdit: isDesk(staff.role),
+    canEdit: isDesk(staff.role), office,
   });
 }

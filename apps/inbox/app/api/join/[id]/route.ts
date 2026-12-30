@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { requireStaff } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { isRole, isClockOnly } from "@/lib/roles";
+import { newLogin, undoLogin } from "@/lib/new-login";
 
 export const runtime = "nodejs";
 
@@ -49,19 +50,17 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
     { auth: { persistSession: false, autoRefreshToken: false } },
   );
-  const { data: created, error: authError } = await auth.auth.admin.createUser({
-    email: request.email, email_confirm: true,
-  });
-  if (authError || !created?.user) {
+  const login = await newLogin(auth, request.email);
+  if (!login.ok) {
     return NextResponse.json({
-      error: /already/i.test(authError?.message ?? "")
+      error: login.taken
         ? "That email already has an account. Check the roster before approving."
-        : (authError?.message ?? "Could not create the account."),
+        : login.error,
     }, { status: 400 });
   }
 
   const { error: rowError } = await db.from("staff").insert({
-    id: created.user.id,
+    id: login.id,
     full_name: request.full_name,
     role: granted,
     // Crew never ring for tenant calls; see `rings` in lib/voice.ts.
@@ -71,13 +70,13 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     // Never leave an account that can sign in with no staff row behind it:
     // that is an account which authenticates and then sees nothing, which
     // looks like a broken app rather than a half-finished approval.
-    await auth.auth.admin.deleteUser(created.user.id);
+    await undoLogin(auth, login);
     return NextResponse.json({ error: rowError.message }, { status: 500 });
   }
 
   await db.from("access_requests").update({
     status: "approved", granted_role: granted, decided_by: me.id,
-    decided_at: new Date().toISOString(), staff_id: created.user.id,
+    decided_at: new Date().toISOString(), staff_id: login.id,
   }).eq("id", id);
 
   return NextResponse.json({ ok: true, role: granted });

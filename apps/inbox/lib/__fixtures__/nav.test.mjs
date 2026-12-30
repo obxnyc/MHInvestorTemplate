@@ -67,6 +67,7 @@ t("crew get the clock and projects and nothing else", () =>
 const guard = (href) => {
   const f = join(lib, "..", "app", "(app)", href.slice(1), "page.tsx");
   const top = readFileSync(f, "utf8").split("\n").filter((l) => /redirect\(/.test(l)).join("\n");
+  if (/canSeeRepairs\(/.test(top)) return ["admin", "office", "tech", "viewer"];
   if (/canSeeOffice\(/.test(top)) return ["admin", "office", "viewer"];
   if (/role !== "admin" && \w+\??\.role !== "office"/.test(top)) return ["admin", "office"];
   if (/role !== "admin"/.test(top)) return ["admin"];
@@ -80,7 +81,7 @@ for (const href of pages(admin)) {
   });
 }
 t("the guards were actually read", () =>
-  guard("/pay").length === 2 && guard("/jobs").length === 3 && guard("/clock").length === ROLES.length);
+  guard("/pay").length === 2 && guard("/jobs").length === 4 && guard("/leasing").length === 3 && guard("/clock").length === ROLES.length);
 
 t("a page inside another counts as it, a longer name does not", () =>
   onPage("/properties/p1/plan", "/properties") && !onPage("/payments", "/pay")

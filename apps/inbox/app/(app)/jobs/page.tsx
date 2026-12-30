@@ -1,4 +1,4 @@
-import { canSeeOffice } from "@/lib/roles";
+import { canSeeRepairs } from "@/lib/roles";
 import { requireStaff } from "@/lib/supabase-server";
 import { redirect } from "next/navigation";
 import MaintenanceDesk from "@/components/MaintenanceDesk";
@@ -9,6 +9,6 @@ export default async function Jobs(
   { searchParams }: { searchParams: Promise<{ job?: string }> },
 ) {
   const staff = await requireStaff();
-  if (!staff || !canSeeOffice(staff.role)) redirect("/");
+  if (!staff || !canSeeRepairs(staff.role)) redirect("/");
   return <MaintenanceDesk initialJob={(await searchParams).job ?? null} />;
 }

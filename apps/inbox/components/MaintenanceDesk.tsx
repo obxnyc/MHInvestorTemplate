@@ -15,6 +15,8 @@ export type StaffPerson = { id: string; name: string; sub: string };
 export type Desk = {
   jobs: DeskRow[]; trades: Trade[]; vendors: DeskVendor[];
   staff: StaffPerson[]; canEdit: boolean;
+  /** Whether costs, invoices and message threads are shown. */
+  office: boolean;
 };
 
 export const TABS: { id: Step["tab"]; label: string; none: string }[] = [

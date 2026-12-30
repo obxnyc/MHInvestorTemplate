@@ -19,7 +19,7 @@ type Row = {
 const minutesAgo = (iso: string) => Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
 const waited = (m: number) => (m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`);
 
-export default function ProjectsBoard({ desk }: { desk: boolean }) {
+export default function ProjectsBoard({ canStart }: { canStart: boolean }) {
   const [lang, setLang] = useLang();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -55,7 +55,7 @@ export default function ProjectsBoard({ desk }: { desk: boolean }) {
       <div className="pjtabs">
         <button type="button" className={!closed ? "on" : ""} onClick={() => setClosed(false)}>Open</button>
         <button type="button" className={closed ? "on" : ""} onClick={() => setClosed(true)}>Closed</button>
-        {desk ? <button type="button" className="btn pri pjnew" onClick={() => setMaking(true)}>{p(lang, "newProject")}</button> : null}
+        {canStart ? <button type="button" className="btn pri pjnew" onClick={() => setMaking(true)}>{p(lang, "newProject")}</button> : null}
       </div>
 
       {making ? <NewProject crews={crews} onDone={(id) => { setMaking(false); if (id) location.href = `/projects/${id}`; }} /> : null}

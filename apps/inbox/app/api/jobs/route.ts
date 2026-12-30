@@ -3,6 +3,7 @@ import { supabaseServer, requireStaff } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { pushToStaff } from "@/lib/push";
 import { prettyPhone } from "@/lib/format";
+import { canSeeOffice } from "@/lib/roles";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,6 +15,8 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const staff = await requireStaff();
   if (!staff) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+  // It carries what each job cost.
+  if (!canSeeOffice(staff.role)) return NextResponse.json({ error: "not allowed" }, { status: 403 });
 
   const supabase = await supabaseServer();
   /* The photo columns arrive later than the rest, and a column that is not

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireStaff, supabaseServer } from "@/lib/supabase-server";
-import { isDesk } from "@/lib/roles";
+import { canScope } from "@/lib/roles";
 
 export const runtime = "nodejs";
 
@@ -18,8 +18,8 @@ type Line = { trade?: string; description?: string; qty?: number | null; unit?: 
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string; noteId: string }> }) {
   const me = await requireStaff();
   if (!me) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
-  if (!isDesk(me.role)) {
-    return NextResponse.json({ error: "The office picks up voice notes." }, { status: 403 });
+  if (!canScope(me.role)) {
+    return NextResponse.json({ error: "The office or maintenance staff pick up voice notes." }, { status: 403 });
   }
   const { id, noteId } = await ctx.params;
   const body = await req.json().catch(() => ({}));

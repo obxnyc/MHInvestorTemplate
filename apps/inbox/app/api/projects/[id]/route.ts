@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireStaff, supabaseServer } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { isDesk } from "@/lib/roles";
+import { canScope, canSeeBudget, isDesk } from "@/lib/roles";
 import { isStage, signPaths } from "@/lib/projects";
 
 export const runtime = "nodejs";
@@ -44,7 +44,7 @@ export async function GET(_req: Request, ctx: Ctx) {
   const names = Object.fromEntries((people.data ?? []).map((p) => [p.id, p.full_name]));
 
   return NextResponse.json({
-    project,
+    project: canSeeBudget(me.role) ? project : { ...project, budget_cents: null },
     items: items.data ?? [],
     media: (media.data ?? []).map((m) => ({ ...m, url: urls[m.path] ?? null })),
     notes: (notes.data ?? []).map((n) => ({ ...n, url: n.audio_path ? urls[n.audio_path] ?? null : null })),
@@ -56,6 +56,7 @@ export async function GET(_req: Request, ctx: Ctx) {
       id: me.id,
       role: me.role,
       desk: isDesk(me.role),
+      scopes: canScope(me.role),
       approves: Boolean(mine.data?.approves_projects),
     },
   });
