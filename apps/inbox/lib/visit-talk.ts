@@ -147,21 +147,20 @@ const choose = (link: string) =>
 export const say = {
   remindTenant: (a: At & { tenant: string | null; confirmed: boolean; link: string | null }) =>
     `Hi${firstName(a.tenant) ? ` ${firstName(a.tenant)}` : ""}, this is Larabee Homes. ${going(a.who)} ${are(a.who)} scheduled to be at ${a.place} ${today(a.from, a.to)}. ${a.confirmed ? cancelBy(a.link) : askBy(a.link)}`,
-  remindCrew: (a: At & { tenant: string | null; phone: string | null; confirmed: boolean }) =>
+  remindCrew: (a: At & { tenant: string | null; link: string | null; confirmed: boolean }) =>
     `Larabee Homes reminder: you are scheduled at ${a.place} ${today(a.from, a.to)}.${
-      !a.phone ? "" : a.confirmed ? ` Tenant: ${[firstName(a.tenant), a.phone].filter(Boolean).join(", ")}.`
-        : ` ${firstName(a.tenant) || "The tenant"} has NOT confirmed. Please call ${a.phone} before you go.`} If you are running late, reply here.`,
+      !a.link ? "" : a.confirmed ? ` To call ${firstName(a.tenant) || "the tenant"}, tap here: ${a.link}\n`
+        : ` ${firstName(a.tenant) || "The tenant"} has NOT confirmed. Please call before you go, from this link: ${a.link}\n`}${a.link ? "" : " "}If you are running late, reply here.`,
   /** The office asking for a new time, with nothing cancelled by the tenant. */
   newTime: (tenant: string | null, place: string, link: string) =>
     `Hi${firstName(tenant) ? ` ${firstName(tenant)}` : ""}, this is Larabee Homes, about your repair at ${place}. ${choose(link)}`,
   tenantVisit: (a: At & { tenant: string | null }) =>
     `Hi${firstName(a.tenant) ? ` ${firstName(a.tenant)}` : ""}, this is Larabee Homes. ${going(a.who)} ${are(a.who)} scheduled to be at ${a.place} on ${visitSaid(a.from, a.to)}. ${ASK}`,
   /** Two hours and no answer, to everybody going. */
-  noAnswer: (a: { tenant: string | null; phone: string | null; place: string; from: string | null; to: string | null; link: string }) => {
+  noAnswer: (a: { tenant: string | null; place: string; from: string | null; to: string | null; link: string }) => {
     const who = firstName(a.tenant) || "The tenant";
     return `Larabee Homes: ${who} has not ${a.from ? `answered about the visit at ${a.place} on ${visitSaid(a.from, a.to)}`
-      : `chosen a new time for the repair at ${a.place}`}. Please call ${firstName(a.tenant) || "them"}${
-      a.phone ? ` at ${a.phone}` : ""} to confirm, then tap here to tell us: ${a.link}`;
+      : `chosen a new time for the repair at ${a.place}`}. Please call ${firstName(a.tenant) || "them"} from this link and tell us what they said: ${a.link}`;
   },
   why: (link: string | null) => `Your visit is cancelled. ${link ? `Tap here to tell us why: ${link}\nOr reply` : "Why? Reply"} 1 if the issue no longer exists, 2 if you need another time, or 3 for something else.`,
   choose,

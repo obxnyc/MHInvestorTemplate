@@ -19,8 +19,9 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   }
 
   const { id } = await ctx.params;
-  /* Maintenance staff: the repair, its photographs and its history. Not the
-     threads, where a vendor's price is as likely as anything. */
+  /* Maintenance staff: the repair, its photographs, its history and what the
+     tenant said. Not the vendors' threads, where a price is as likely as
+     anything. */
   const office = canSeeOffice(staff.role);
   const db = office ? await supabaseServer() : supabaseAdmin();
   const { data: job, error } = await db.from("work_orders")
@@ -29,8 +30,8 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   if (!job) return NextResponse.json({ error: "not found" }, { status: 404 });
 
-  const said = async (thread: string | null, n: number) => {
-    if (!thread || !office) return [];
+  const said = async (thread: string | null, n: number, show = office) => {
+    if (!thread || !show) return [];
     const { data } = await db.from("messages")
       .select("id, direction, body, body_en, channel, status, created_at")
       .eq("conversation_id", thread).in("channel", ["sms", "email"])
@@ -60,7 +61,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   const [events, tenant, vendors, issue] = await Promise.all([
     db.from("work_order_events").select("id, at, kind, body, who_name")
       .eq("work_order_id", id).order("at", { ascending: false }).limit(100),
-    said(job.conversation_id, 6),
+    said(job.conversation_id, office ? 6 : 20, true),
     people,
     job.conversation_id
       ? db.from("messages").select("external_id").eq("conversation_id", job.conversation_id)

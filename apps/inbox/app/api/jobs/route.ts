@@ -3,6 +3,7 @@ import { supabaseServer, requireStaff } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { pushToStaff } from "@/lib/push";
 import { prettyPhone } from "@/lib/format";
+import { logJob } from "@/lib/job-log";
 import { canSeeOffice } from "@/lib/roles";
 
 export const runtime = "nodejs";
@@ -123,6 +124,8 @@ export async function POST(req: Request) {
   }).select("id").single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+  await logJob(db, data.id, "note", "Work order created", { staffId: me.id, name: me.full_name });
 
   // Told, if it was given to somebody. A job assigned silently is a job
   // nobody knows they have.

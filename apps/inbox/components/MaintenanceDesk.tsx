@@ -17,6 +17,8 @@ export type Desk = {
   staff: StaffPerson[]; canEdit: boolean;
   /** Whether costs, invoices and message threads are shown. */
   office: boolean;
+  /** Who I am on a work order, for maintenance staff. */
+  me: string | null;
 };
 
 export const TABS: { id: Step["tab"]; label: string; none: string }[] = [
@@ -44,6 +46,7 @@ export default function MaintenanceDesk({ initialJob }: { initialJob: string | n
   const [trade, setTrade] = useState("");
   const [q, setQ] = useState("");
   const [order, setOrder] = useState<Order>("newest");
+  const [mineOnly, setMineOnly] = useState(false);
   const [making, setMaking] = useState(false);
 
   /* The order somebody picked is still picked tomorrow. */
@@ -113,10 +116,12 @@ export default function MaintenanceDesk({ initialJob }: { initialJob: string | n
   }
 
   const tradeOf = (j: DeskRow) => j.tradeId ?? tradeFromText(j.summary, j.detail);
+  const isMine = (j: DeskRow) => Boolean(desk.me)
+    && [j.vendorId, j.staffId, ...j.helpers.map((h) => h.id)].includes(desk.me);
   const needle = q.trim();
   const kind = new Map(desk.trades.map((t) => [t.id, t.label]));
   const { hits: kept, close } = find(needle,
-    rows.filter((r) => !trade || tradeOf(r.job) === trade), ({ job: j }) => ({
+    rows.filter((r) => (!trade || tradeOf(r.job) === trade) && (!mineOnly || isMine(r.job))), ({ job: j }) => ({
       place: [j.where],
       words: [jobTitle(j.summary, j.detail), jobWords(j.summary, j.detail), j.tenant?.name, j.who, ...j.helpers.map((h) => h.name),
         j.finding, j.where ? null : j.placeHint, tradeOf(j), kind.get(tradeOf(j) ?? "")],
@@ -180,6 +185,12 @@ export default function MaintenanceDesk({ initialJob }: { initialJob: string | n
                 <option key={t.id} value={t.id}>{t.label}</option>
               ))}
             </select>
+            {desk.me && (
+              <label className="deskmine">
+                <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} />
+                Assigned to me
+              </label>
+            )}
           </div>
 
           <ul className="deskrows">
@@ -216,7 +227,7 @@ export default function MaintenanceDesk({ initialJob }: { initialJob: string | n
             ])}
             {none && (
               <li className="none">
-                {needle || trade ? "Nothing matches that." : TABS.find((t) => t.id === tab)!.none}
+                {needle || trade || mineOnly ? "Nothing matches that." : TABS.find((t) => t.id === tab)!.none}
               </li>
             )}
           </ul>

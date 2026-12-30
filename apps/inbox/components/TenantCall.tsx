@@ -10,8 +10,10 @@ import { DayTime, toInstant } from "@/components/JobPeople";
  * confirmed the same way whoever picks up the phone.
  */
 export default function TenantCall(
-  { name, tel, phone, from, to, busy, onSave }: {
-    name: string; tel: string | null; phone: string | null;
+  { name, call, from, to, busy, onSave }: {
+    name: string;
+    /** The button that makes the call. */
+    call: React.ReactNode;
     /** The visit on the schedule, or null when a new time is still wanted. */
     from: string | null; to: string | null; busy: boolean;
     onSave: (b: { result: string; seen: string | null; when?: string }) => void;
@@ -52,7 +54,7 @@ export default function TenantCall(
   }
   return (
     <div className="tcall">
-      {tel && <a className="btn pri tcalltel" href={`tel:${tel}`}>Call {name} · {phone}</a>}
+      {call}
       <p className="steplab">After the call, tap what they said:</p>
       <div className="tcallacts">
         {from && <button type="button" className="btn" disabled={busy} onClick={() => save("yes")}>They confirmed the time</button>}

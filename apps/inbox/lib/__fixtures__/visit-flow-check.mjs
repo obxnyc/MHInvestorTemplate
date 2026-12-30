@@ -63,7 +63,7 @@ t("the tenant and both people going are each texted once, on two wakes at once",
 t("the tenant is told who, where and today, and asked for a number",
   /Owen and Theo are scheduled to be at 211 Juniper Ct today at .*Tap here to answer: http\S+\/visit\/[\w-]{32,}\nOr reply 1 to confirm, or 2 to cancel/s.test(sent.find((x) => x.to === NORA)?.body), sent);
 t("the person going is told the tenant's name and number",
-  /scheduled at 211 Juniper Ct today at .*Nora has NOT confirmed\. Please call \(910\) 555-0114/.test(sent.find((x) => x.to === OWEN)?.body), sent);
+  /scheduled at 211 Juniper Ct today at .*Nora has NOT confirmed\. Please call before you go, from this link/.test(sent.find((x) => x.to === OWEN)?.body), sent);
 await wake();
 t("and never again for that visit", texts().length === 3);
 
@@ -171,7 +171,7 @@ t("an hour without an answer texts nobody", texts().length === 0, texts());
 at = tomorrow(); await put(at, {}); fresh(); await Promise.all([tick(), tick()]);
 if (daytime) {
   t("after two hours both people going are asked to call, once, and the tenant is not texted",
-    [THEO, OWEN].every((p) => texts().filter((x) => x.to === p && /Nora has not answered .*call Nora at \(910\) 555-0114/.test(x.body)).length === 1) && texts().length === 2, texts());
+    [THEO, OWEN].every((p) => texts().filter((x) => x.to === p && /Nora has not answered .*call Nora from this link/.test(x.body)).length === 1) && texts().length === 2, texts());
   t("each by their own link", texts().find((x) => x.to === OWEN)?.body.includes(T_OWEN) && !texts().find((x) => x.to === THEO)?.body.includes(T_OWEN));
   await tick(); t("and not again", texts().length === 2);
 } else t("at night nobody is texted", texts().length === 0, texts());

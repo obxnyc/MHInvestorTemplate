@@ -37,7 +37,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 export const ROLE_BLURB: Record<Role, string> = {
   office: "the inbox, leasing, tenants",
   admin: "everything, including filings and the audit trail",
-  tech: "work orders assigned to them",
+  tech: "all work orders, projects and scopes; no invoices",
   shower: "prospects and viewings",
   crew: "hourly on site — clocks in and out, nothing else",
   viewer: "can look at everything and change nothing",
@@ -127,12 +127,24 @@ export const canSeeOffice = (role: unknown): boolean =>
  * May this person LOOK at every open work order?
  *
  * The office, and maintenance staff: "i do want dana to be able to see open
- * work orders" (30 December 2026). Looking only -- changing one is still
- * `isDesk` -- and what a repair cost, its invoice and the message threads
- * stay with `canSeeOffice`. An employee is not shown invoices.
+ * work orders" (30 December 2026). What a repair cost, its invoice and the
+ * vendors' threads stay with `canSeeOffice`. An employee is not shown invoices.
  */
 export const canSeeRepairs = (role: unknown): boolean =>
   canSeeOffice(role) || role === "tech";
+
+/**
+ * May this person assign a work order, pick one up and run the visit?
+ *
+ * "Dana and Jay scalice and William nelson all need to be able to see
+ * maintenance orders and assign them or pick them up" (30 December 2026).
+ * `TECH_STEPS` is which steps; cancelling, reopening, combining and rewording
+ * one are the office's, so nobody can put away a repair they were given.
+ */
+export const canWorkRepairs = (role: unknown): boolean => isDesk(role) || role === "tech";
+
+export const TECH_STEPS = ["pickup", "assign", "add", "remove", "schedule", "parts", "been", "follow",
+  "done", "note", "window", "called", "new-time", "reminders", "wrap"];
 
 /**
  * May this person start a project and write its scope of work?

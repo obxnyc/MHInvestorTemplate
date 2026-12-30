@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { jobsLink } from "./dispatch";
-import { prettyPhone, realPhone } from "./format";
+import { realPhone } from "./format";
 import { logJob } from "./job-log";
 import { pushToStaff, pushToTeam } from "./push";
 import { textVendor } from "./text-vendor";
@@ -293,7 +293,7 @@ export async function chaseQuiet(db: Db, base: string, now = Date.now()): Promis
     const asked = q.step === "confirm" ? !q.confirmed && same(q.visit_at, v.from) && ahead(v) : q.step === "window" && !v.from;
     if (!asked || !chaseDue(q.asked_at, v.from, now)) continue;
     const text = async (p: Person) => say.noAnswer({
-      tenant: v.tenant?.name ?? null, phone: v.tenant?.phone ? prettyPhone(v.tenant.phone) : null,
+      tenant: v.tenant?.name ?? null,
       place: v.place, from: v.from, to: v.to,
       link: (p.kind === "contact" ? await jobsLink(db, p.id, base) : null) ?? `${base}/jobs?job=${id}`,
     });

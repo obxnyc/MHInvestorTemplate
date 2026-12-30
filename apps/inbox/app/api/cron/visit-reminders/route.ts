@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { cronKeyOk } from "@/lib/cron-key";
-import { prettyPhone } from "@/lib/format";
+import { jobsLink } from "@/lib/dispatch";
 import { logJob } from "@/lib/job-log";
 import { publicBase } from "@/lib/twilio";
 import { askedAbout, loadVisit, tellPerson, textTenant, visitLink, type Visit } from "@/lib/visit-flow";
@@ -62,7 +62,7 @@ export async function GET(req: Request) {
       if (!now || now.from !== v.from) break;
       if (p.kind === "contact" && !p.phone) continue;
       const text = say.remindCrew({ who: [], place: v.place, from: v.from!, to: v.to, confirmed, tenant: v.tenant?.name ?? null,
-        phone: v.tenant?.phone ? prettyPhone(v.tenant.phone) : null });
+        link: v.tenant?.phone ? (p.kind === "contact" ? await jobsLink(db, p.id, base) : null) ?? `${base}/jobs?job=${id}` : null });
       await note(await once(v, p.id, text, () => tellPerson(db, v, p, text, base)), p.name ?? "the technician");
     }
 

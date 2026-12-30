@@ -9,6 +9,7 @@ import {
 import { KEPT_WHOLE, problemsIn } from "@/lib/split";
 import { asks, clock, reminderAt, visitSaid, windowSaid } from "@/lib/visit-talk";
 import TenantCall from "@/components/TenantCall";
+import CallTenant from "@/components/CallTenant";
 import type { DeskRow } from "@/app/api/maintenance/route";
 import { TABS, type Desk } from "@/components/MaintenanceDesk";
 import { DayTime, PersonPick, dayOf, toInstant } from "@/components/JobPeople";
@@ -117,6 +118,9 @@ export default function JobPanel(
     return true;
   }
 
+  /** The office's own steps: wording, priority, cancelling, reopening. */
+  const boss = desk.canEdit && desk.office;
+  const field = desk.canEdit && !desk.office;
   const title = jobTitle(job.summary, job.detail);
   const words = jobWords(job.summary, job.detail);
   const shut = job.status === "done" || job.status === "cancelled";
@@ -178,7 +182,7 @@ export default function JobPanel(
           {titling === null ? (
             <h2>
               {title}
-              {!shut && desk.canEdit && (
+              {!shut && boss && (
                 <button type="button" className="linkbtn" onClick={() => setTitling(title)}>Edit title</button>
               )}
             </h2>
@@ -201,7 +205,7 @@ export default function JobPanel(
             {job.tenant?.tel && <> · <a href={`tel:${job.tenant.tel}`}>{job.tenant.phone}</a></>}
           </p>
         </div>
-        {!shut && desk.canEdit && (
+        {!shut && boss && (
           <select className={`jpurg u${level}`} value={level} aria-label="How urgent"
                   onChange={(e) => void act({ action: "urgency", urgency: Number(e.target.value) })}>
             <option value={1}>Emergency</option>
@@ -219,7 +223,7 @@ export default function JobPanel(
         </ol>
       )}
 
-      {twin && desk.canEdit && (
+      {twin && boss && (
         <div className="jptwin">
           <p>
             <b>Possible duplicate.</b> Another open work order at the same
@@ -251,7 +255,7 @@ export default function JobPanel(
         </div>
       )}
 
-      {!twin && problems.length > 1 && mode !== "split" && desk.canEdit && (
+      {!twin && problems.length > 1 && mode !== "split" && boss && (
         <div className="jptwin">
           <p><b>This request appears to include {problems.length} separate issues.</b></p>
           <ol>
@@ -295,7 +299,20 @@ export default function JobPanel(
         {problem && <p className="err" role="alert">{problem}</p>}
 
         {!desk.canEdit ? <p className="stepwhy">The office handles this step. You can view the work order.</p> : <>
-        {mode === "place" && (job.conversationId ? (
+        {field && !shut && !job.who && mode !== "tenant" && (
+          <div className="stepacts pickup">
+            <button type="button" className="btn pri" disabled={busy}
+                    onClick={() => void act({ action: "pickup" }, "date")}>
+              {busy ? "Saving…" : "Pick up this work order"}
+            </button>
+            {mode === "assign" && <p className="stepwhy">Or assign it to someone else:</p>}
+          </div>
+        )}
+        {field && (mode === "place" || mode === "gone") && (
+          <p className="stepwhy">{mode === "place" ? "The office will confirm the address."
+            : `${first(job.tenant?.name)} says the repair is no longer needed. The office will close it.`}</p>
+        )}
+        {boss && mode === "place" && (job.conversationId ? (
           <PlaceNeeded conversationId={job.conversationId} hint={job.placeHint}
                        contact={job.tenant ? {
                          id: job.tenant.id, name: job.tenant.name, phone: job.tenant.tel,
@@ -364,7 +381,7 @@ export default function JobPanel(
           </>
         )}
 
-        {mode === "gone" && (
+        {boss && mode === "gone" && (
           <>
             <p className="stepwhy">
               {first(job.tenant?.name)} cancelled the visit because the repair is no longer needed.
@@ -383,6 +400,7 @@ export default function JobPanel(
         {mode === "call" && (
           <>
             <p className="stepwhy">
+              {field && job.canCall && <CallTenant at={`/api/jobs/${job.id}/call`} jobId={job.id} name={first(job.tenant?.name)} main />}
               {job.tenant?.tel ? <>Call {first(job.tenant.name)} on <a href={`tel:${job.tenant.tel}`}>{job.tenant.phone}</a>. </> : null}
               The visit is off the schedule.
             </p>
@@ -400,7 +418,7 @@ export default function JobPanel(
               {job.scheduledFor ? " It stays on the schedule." : ""} {who} can also record this from their link.
             </p>
             <TenantCall key={job.scheduledFor ?? ""} name={first(job.tenant?.name)} busy={busy}
-                        tel={job.tenant?.tel ?? null} phone={job.tenant?.phone ?? null}
+                        call={job.canCall ? <CallTenant at={`/api/jobs/${job.id}/call`} jobId={job.id} name={first(job.tenant?.name)} main /> : null}
                         from={job.scheduledFor} to={job.visitEndsAt ?? null}
                         onSave={(b) => void act({ action: "called", ...b }, "rest")} />
           </>
@@ -536,23 +554,25 @@ export default function JobPanel(
           {!shut && job.who && mode !== "parts" && mode !== "ask" && job.status !== "needs_parts" && (
             <button type="button" className="linkbtn" onClick={() => setMode("parts")}>Awaiting parts</button>
           )}
-          {!shut && job.who && mode !== "assign" && (
-            <button type="button" className="linkbtn" onClick={() => setMode("assign")}>Reassign</button>
+          {!shut && (job.who || field) && mode !== "assign" && (
+            <button type="button" className="linkbtn" onClick={() => setMode("assign")}>
+              {job.who ? "Reassign" : "Assign to someone else"}
+            </button>
           )}
           {canTell && mode !== "tenant" && (
             <button type="button" className="linkbtn" onClick={() => { setSaid(null); setMode("tenant"); }}>
               Message {first(job.tenant?.name)}
             </button>
           )}
-          {!shut && mode !== "split" && problems.length < 2 && (
+          {boss && !shut && mode !== "split" && problems.length < 2 && (
             <button type="button" className="linkbtn" onClick={() => setMode("split")}>
               Split work order
             </button>
           )}
-          {!shut && mode !== "cancel" && (
+          {boss && !shut && mode !== "cancel" && (
             <button type="button" className="linkbtn" onClick={() => setMode("cancel")}>Cancel work order</button>
           )}
-          {shut && (
+          {boss && shut && (
             <button type="button" className="linkbtn" disabled={busy}
                     onClick={() => void act({ action: "reopen" })}>Reopen</button>
           )}
@@ -605,11 +625,15 @@ export default function JobPanel(
         )}
       </section>
 
-      {job.conversationId && desk.office && (
+      {job.conversationId && (desk.office || desk.canEdit) && (
         <section className="jpsec">
           <h3>Messages with {first(job.tenant?.name)}</h3>
           <Lines lines={detail?.tenantSaid ?? null} them={first(job.tenant?.name)} none="No messages yet." />
-          <Link className="linkbtn" href={`/c/${job.conversationId}`}>View full conversation</Link>
+          {desk.office
+            ? <Link className="linkbtn" href={`/c/${job.conversationId}`}>View full conversation</Link>
+            : job.canCall && !["call", "unsure"].includes(mode) && (
+              <CallTenant at={`/api/jobs/${job.id}/call`} jobId={job.id} name={first(job.tenant?.name)} />
+            )}
         </section>
       )}
 
@@ -736,7 +760,7 @@ function Assign(
         </select>
       </label>
       <PersonPick offers={offers} vendors={desk.vendors} staff={desk.staff} trades={desk.trades}
-                  tradeId={tradeId} value={to} onChange={setTo} onAdded={reload} />
+                  tradeId={tradeId} value={to} onChange={setTo} onAdded={desk.office ? reload : undefined} />
 
       {to && (
         <>
@@ -748,7 +772,7 @@ function Assign(
               <textarea rows={5} value={draft} onChange={(e) => setDraft(e.target.value)} />
               <span className="stepwhy">
                 A link to their work orders is added at the end, where they can provide a date
-                {vendor.employee ? ", notes and photos" : ", photos and the invoice"}.
+                {vendor.employee || !desk.office ? ", notes and photos" : ", photos and the invoice"}.
               </span>
             </label>
           )}
@@ -777,8 +801,9 @@ function Assign(
           </div>
           {!past && vendor && !vendor.canText && (
             <p className="stepwhy">
-              There is no mobile number for {person}, so please call them. No text is sent. Add the number
-              on <Link href="/people?tab=vendors">the vendor list</Link> and you can text them from here.
+              There is no mobile number for {person}, so please call them. No text is sent. {desk.office
+                ? <>Add the number on <Link href="/people?tab=vendors">the vendor list</Link> and you can text them from here.</>
+                : "Ask the office to add the number."}
             </p>
           )}
           {!past && kind === "staff" && <p className="stepwhy">{person} will be notified in the app.</p>}
@@ -815,7 +840,7 @@ function AddHelper(
     <>
       <PersonPick offers={[]} vendors={desk.vendors.filter((v) => !on.has(v.id))}
                   staff={desk.staff.filter((s) => !on.has(s.id))} trades={desk.trades}
-                  tradeId="" value={to} onChange={setTo} onAdded={reload} />
+                  tradeId="" value={to} onChange={setTo} onAdded={desk.office ? reload : undefined} />
       {to && vendor?.canText && (
         <label className="steplab">Text message to {person}
           <textarea rows={5} value={draft} onChange={(e) => setDraft(e.target.value)} />
@@ -836,8 +861,9 @@ function AddHelper(
       )}
       {vendor && !vendor.canText && (
         <p className="stepwhy">
-          There is no mobile number for {person}, so no link can be sent. Add the number
-          on <Link href="/people?tab=vendors">the vendor list</Link>.
+          There is no mobile number for {person}, so no link can be sent. {desk.office
+            ? <>Add the number on <Link href="/people?tab=vendors">the vendor list</Link>.</>
+            : "Ask the office to add the number."}
         </p>
       )}
       {to && kind === "staff" && <p className="stepwhy">{person} will be notified in the app.</p>}
@@ -893,7 +919,7 @@ function Been(
         <>
           <p className="steplab">Who visited?</p>
           <PersonPick offers={offers} vendors={desk.vendors} staff={desk.staff} trades={desk.trades}
-                      tradeId={tradeId} value={to} onChange={setTo} onAdded={reload} />
+                      tradeId={tradeId} value={to} onChange={setTo} onAdded={desk.office ? reload : undefined} />
         </>
       )}
       <label className="steplab">Visit date
@@ -990,7 +1016,7 @@ function Finish(
         <>
           <p className="steplab">Completed by</p>
           <PersonPick offers={offers} vendors={desk.vendors} staff={desk.staff} trades={desk.trades}
-                      tradeId={tradeId} value={to} onChange={setTo} onAdded={reload} />
+                      tradeId={tradeId} value={to} onChange={setTo} onAdded={desk.office ? reload : undefined} />
         </>
       )}
       <label className="steplab">Completion date
@@ -1010,9 +1036,11 @@ function Finish(
       <label className="steplab">Cause <span className="opt">(optional)</span>
         <input value={finding} placeholder="Bad thermostat, replaced it" onChange={(e) => setFinding(e.target.value)} />
       </label>
-      <label className="steplab">Cost <span className="opt">(leave blank if not yet known)</span>
-        <input inputMode="decimal" value={cost} placeholder="$" onChange={(e) => setCost(e.target.value)} />
-      </label>
+      {desk.office && (
+        <label className="steplab">Cost <span className="opt">(leave blank if not yet known)</span>
+          <input inputMode="decimal" value={cost} placeholder="$" onChange={(e) => setCost(e.target.value)} />
+        </label>
+      )}
       <div className="stepacts">
         <button type="button" className="btn pri"
                 disabled={busy || !day || (how.trim().length < 10 && !proof)}
@@ -1057,7 +1085,8 @@ function TellTenant(
   return (
     <>
       <p className="stepwhy">
-        Sent by {job.reach.by === "email" ? `email to ${job.reach.to}` : `text to ${job.tenant?.phone}`}.
+        Sent by {job.reach.by === "email" ? "email" : "text"}{(job.reach.by === "email" ? job.reach.to : job.tenant?.phone)
+          ? ` to ${job.reach.by === "email" ? job.reach.to : job.tenant?.phone}` : ""}{job.reach.by === "sms" ? " from the company number" : ""}.
         Review and edit before sending.
         {asks(text) && " A link with large buttons is added when you send it."}
       </p>

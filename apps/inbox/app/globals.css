@@ -4321,6 +4321,10 @@ button.edrow.dbo:hover{background:var(--sunk)}
 .deskfind input{flex:1 1 100%;min-width:0;padding:.5rem .7rem;border:1px solid var(--hair);
   border-radius:var(--radius);background:var(--card);color:var(--ink);font:inherit;font-size:.87rem}
 .deskfind select{flex:1 1 8rem;min-width:0}
+.deskmine{display:flex;align-items:center;gap:.5rem;flex:1 1 100%;min-height:2.2rem}
+.deskfind .deskmine input{flex:none;width:auto}
+.callco{margin:.4rem 0 .8rem}
+.pickup .btn{width:100%;min-height:3rem}
 .rowhead{position:sticky;top:0;z-index:1;padding:.5rem .95rem;background:var(--sunk);color:var(--ink-2);
   border-bottom:1px solid var(--hair-2);font-size:.78rem;font-weight:700}
 .rowhead span{font-weight:500;color:var(--muted)}

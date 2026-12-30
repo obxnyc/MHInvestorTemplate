@@ -55,7 +55,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     return NextResponse.json({ error: "empty message" }, { status: 400 });
   }
 
-  const supabase = await supabaseServer();
+  /* Maintenance staff write to the tenant of a work order, from that work
+     order, and to nobody else: their text is in the thread under their name. */
+  const theirs = staff.role === "tech" && typeof jobId === "string" && jobId
+    ? (await supabaseAdmin().from("work_orders").select("id").eq("id", jobId).eq("conversation_id", id).maybeSingle()).data : null;
+  const supabase = theirs ? supabaseAdmin() : await supabaseServer();
   // Reading through the user's client means RLS decides whether they may see
   // this thread at all -- authorization we get for free rather than re-check.
   const { data: convo } = await supabase

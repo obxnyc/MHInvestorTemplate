@@ -32,15 +32,45 @@ await t("the office's answer has a cost and an invoice number in it, or this pro
 await t("maintenance staff get every work order the office gets", () =>
   tech.jobs.length > 1 && tech.jobs.map((j) => j.id).sort().join() === office.jobs.map((j) => j.id).sort().join());
 await t("with no cost and no invoice number on any", () => tech.jobs.every((j) => j.costCents === null && j.invoiceRef === null));
-await t("to look at, not to change", () => tech.canEdit === false && tech.office === false && office.office === true);
-await t("a work order opens, without the message threads", async () => {
+await t("they work on them, as maintenance staff and not as the office", () => tech.canEdit && tech.office === false && office.office && tech.me);
+await t("and are never handed a tenant's number", () => office.jobs.some((j) => j.tenant?.tel)
+  && tech.jobs.every((j) => !j.tenant?.tel && !j.tenant?.phone && !j.reach.to) && tech.jobs.some((j) => j.canCall));
+await t("a work order opens with what the tenant said, without the vendors' threads", async () => {
   const rows = await Promise.all(tech.jobs.map(async (j) => [
     await (await ask(OFFICE, `/api/jobs/${j.id}`)).json(), await (await ask(TECH, `/api/jobs/${j.id}`)).json()]));
-  return rows.some(([o]) => o.tenantSaid.length) && rows.every(([, x]) => Array.isArray(x.events)
-    && !x.tenantSaid.length && x.vendors.every((v) => !v.said.length && !v.thread)); });
-await t("they cannot move one on, or price it", async () =>
-  (await ask(TECH, `/api/jobs/${tech.jobs[0].id}/step`, "POST", { action: "note", note: "x" })).status === 403
-  && (await ask(TECH, `/api/jobs/${tech.jobs[0].id}`, "PATCH", { costCents: 1 })).status === 403);
+  return rows.some(([o, x]) => o.tenantSaid.length && x.tenantSaid.length) && rows.every(([, x]) => Array.isArray(x.events)
+    && x.vendors.every((v) => !v.said.length && !v.thread)); });
+const step = (who, id, body) => ask(who, `/api/jobs/${id}/step`, "POST", body);
+const row = async (path) => (await fetch(`${STUB}/rest/v1/${path}`)).json();
+const free = tech.jobs.find((j) => !j.who && !["done", "cancelled"].includes(j.status));
+await t("they pick one up under their own name, once, and it is written down", async () => {
+  const one = await step(TECH, free.id, { action: "pickup" }), two = await step(TECH, free.id, { action: "pickup" });
+  const w = (await row(`work_orders?id=eq.${free.id}`))[0], log = await row(`work_order_events?work_order_id=eq.${free.id}`);
+  return one.status === 200 && two.status === 409 && w.assigned_tech === "66666666-6666-4666-8666-666666666666"
+    && log.some((e) => e.body === "Picked up by Lee Marsh" && e.who_name === "Lee Marsh"); });
+await t("they hand it to somebody else, and it says from whom to whom", async () => {
+  const r = await step(TECH, free.id, { action: "assign", toKind: "contact", toId: "vn3", tell: "told" });
+  const log = await row(`work_order_events?work_order_id=eq.${free.id}`);
+  return r.status === 200 && log.some((e) => e.body === "Reassigned from Lee Marsh to Owen Pratt" && e.who_name === "Lee Marsh"); });
+await t("somebody also on file as an Employee picks up as the Employee, who gets the reminders", async () => {
+  await fetch(`${STUB}/rest/v1/contacts`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id: "vn9", phone: "+12525550188", full_name: "Lee Marsh", party: "tech", company: null, preferred: false, insured_until: null, jobs_token: null, jobs_seen_at: null, vendor_trades: [], vendor_markets: [] }) });
+  await fetch(`${STUB}/rest/v1/work_orders?id=eq.${free.id}`, { method: "PATCH", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ assigned_vendor: null, assigned_tech: null, status: "new" }) });
+  const r = await step(TECH, free.id, { action: "pickup" });
+  return r.status === 200 && (await row(`work_orders?id=eq.${free.id}`))[0].assigned_vendor === "vn9"; });
+await t("they cannot cancel, reopen, reword or price one", async () => {
+  const no = await Promise.all([{ action: "cancel", note: "gone" }, { action: "reopen" }, { action: "title", title: "New words" },
+    { action: "done", note: "It is all finished", costCents: 100 }].map((b) => step(TECH, free.id, b)));
+  return no.every((r) => r.status === 403) && (await ask(TECH, `/api/jobs/${free.id}`, "PATCH", { costCents: 1 })).status === 403; });
+await t("crew do none of it", async () => (await step(CREW, free.id, { action: "pickup" })).status === 403
+  && (await ask(CREW, `/api/jobs/${free.id}/call`, "POST")).status === 403);
+/* Somebody else's thread is refused by the row policies, which the stand-in does not have. */
+await t("they write to a tenant from that tenant's work order, and it is in the history", async () => {
+  const w2 = (await row("work_orders?id=eq.w2"))[0];
+  const good = await ask(TECH, `/api/conversations/${w2.conversation_id}/reply`, "POST", { body: "On my way", jobId: "w2" });
+  return good.status === 200 && (await row("work_order_events?work_order_id=eq.w2"))
+    .some((e) => e.kind === "tenant_told" && e.body === "On my way" && e.who_name === "Lee Marsh"); });
 await t("the old list with costs on it is the office's", async () =>
   (await ask(TECH, "/api/jobs")).status === 403 && (await ask(OFFICE, "/api/jobs")).status === 200);
 await t("the Maintenance page opens for them and not for crew", async () =>

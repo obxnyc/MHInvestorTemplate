@@ -60,17 +60,17 @@ t("the link comes first, and the numbers still work", () => V.say.remindTenant({
 t("the office's own text gets the link, reworded or not", () => V.withLink(V.say.tenantVisit({ ...base, tenant: "Nora" }), L)
   .includes(`Tap here to answer: ${L}\nOr reply 1`) && V.withLink("Reply 1 for yes or 2 to cancel", L).endsWith(L));
 t("the person going is told to call when nobody has confirmed", () => {
-  const s = (confirmed) => V.say.remindCrew({ ...base, tenant: "Penfield, Nora", phone: "(910) 555-0114", confirmed });
-  return /Nora has NOT confirmed\. Please call \(910\) 555-0114 before you go/.test(s(false)) && !/NOT confirmed/.test(s(true)); });
+  const s = (confirmed) => V.say.remindCrew({ ...base, tenant: "Penfield, Nora", link: L, confirmed });
+  return /Nora has NOT confirmed\. Please call before you go, from this link: https/.test(s(false)) && !/NOT confirmed/.test(s(true)) && /To call Nora, tap here/.test(s(true)); });
 const asked = "2026-12-29T13:22:00Z", tm = (x) => Date.parse(x);
 t("no answer is chased at two hours, not before", () => !V.chaseDue(asked, NINE, tm("2026-12-29T15:21:00Z")) && V.chaseDue(asked, NINE, tm("2026-12-29T15:22:00Z")));
 t("never at night: asked at seven in the evening, chased at eight in the morning", () => {
   const seven = "2026-12-30T00:00:00Z", ten = "2026-12-30T19:00:00Z";
   return !V.chaseDue(seven, ten, tm("2026-12-30T02:05:00Z")) && !V.chaseDue(seven, ten, tm("2026-12-30T12:59:00Z")) && V.chaseDue(seven, ten, tm("2026-12-30T13:00:00Z")); });
 t("not once the reminder itself is due", () => !V.chaseDue(asked, NINE, tm("2026-12-30T13:16:00Z")));
-t("the text asking for a call says who, what number and where to tap", () =>
-  /^Larabee Homes: Nora has not answered about the visit at 12 Fern Ln on Wednesday, December 30 at 9:00 AM\. Please call Nora at \(910\) 555-0114 to confirm, then tap here to tell us: https/.test(
-    V.say.noAnswer({ ...base, tenant: "Penfield, Nora", phone: "(910) 555-0114", link: L })) && /has not chosen a new time/.test(V.say.noAnswer({ ...base, from: null, tenant: null, phone: null, link: L })));
+t("the text asking for a call says who and where to tap, and never a number", () =>
+  /^Larabee Homes: Nora has not answered about the visit at 12 Fern Ln on Wednesday, December 30 at 9:00 AM\. Please call Nora from this link and tell us what they said: https/.test(
+    V.say.noAnswer({ ...base, tenant: "Penfield, Nora", link: L })) && /has not chosen a new time/.test(V.say.noAnswer({ ...base, from: null, tenant: null, link: L })));
 t("two people going", () => /Dale and Lee are scheduled/.test(V.say.remindTenant({ ...base, who: ["Dale Marsh", "Lee Orr"], tenant: null, confirmed: false, link: null })));
 t("nobody named is not a blank", () => /Our technician is scheduled/.test(V.say.remindTenant({ ...base, who: [null], tenant: null, confirmed: false, link: null })));
 t("a window is said as one", () => /on Wednesday, December 30 between 9:00 AM and 2:00 PM is off/.test(V.say.off("12 Fern Ln", NINE, "2026-12-30T19:00:00Z")));
