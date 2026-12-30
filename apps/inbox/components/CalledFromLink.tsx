@@ -2,10 +2,11 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import TenantCall from "@/components/TenantCall";
+import CallTenant from "@/components/CallTenant";
 
 /** The call buttons, on the page of the person going. */
 export default function CalledFromLink(
-  { token, jobId, ...call }: { token: string; jobId: string; name: string; tel: string | null; phone: string | null;
+  { token, jobId, canCall, ...call }: { token: string; jobId: string; name: string; canCall: boolean;
     from: string | null; to: string | null },
 ) {
   const router = useRouter();
@@ -17,7 +18,9 @@ export default function CalledFromLink(
       <p><b>{call.from ? `${call.name} has not confirmed this visit.` : `${call.name} needs a new time.`}</b> Please call.</p>
       {said && <p className="stepsaid" role="status">✓ {said}</p>}
       {error && <p className="err" role="alert">{error}</p>}
-      <TenantCall key={call.from ?? "none"} {...call} busy={busy} onSave={async (b) => {
+      <TenantCall key={call.from ?? "none"} {...call} busy={busy}
+                  call={canCall ? <CallTenant at={`/api/jobs/link/${token}/call`} jobId={jobId} name={call.name} main /> : null}
+                  onSave={async (b) => {
         setBusy(true); setError(null); setSaid(null);
         const res = await fetch(`/api/jobs/link/${token}/called`, {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jobId, ...b }),

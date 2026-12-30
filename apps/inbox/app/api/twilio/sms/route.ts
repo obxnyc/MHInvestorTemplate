@@ -1,7 +1,8 @@
 import { after, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { checkTwilioSignature, formToObject, publicBase, toE164 } from "@/lib/twilio";
-import { pushToTeam, CLAIM_ACTIONS } from "@/lib/push";
+import { pushToStaff, pushToTeam, CLAIM_ACTIONS } from "@/lib/push";
+import { staffOnThread } from "@/lib/worker-for";
 import { classify, needsReview, shouldRecategorise } from "@/lib/classify";
 import { openInquiry, knownPlaces } from "@/lib/inquiry";
 import { prettyPhone } from "@/lib/format";
@@ -228,6 +229,10 @@ export async function POST(req: Request) {
       conversationId: threadId,
       actions: CLAIM_ACTIONS,
     });
+    /* And whoever is on the repair, on the work order rather than the thread. */
+    const on = await staffOnThread(db, threadId);
+    if (on) await pushToStaff(on.staff, { title: who?.full_name || "Tenant", body: readable.slice(0, 140),
+      url: `/jobs?job=${on.jobId}`, tag: `job-${on.jobId}` });
   });
 
   // Empty TwiML: acknowledge without auto-replying. A human answers from the

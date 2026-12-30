@@ -10,7 +10,7 @@ if (LOG && !global.__fakeTwilio) {
     req.on("data", (c) => { raw += c; });
     req.on("end", () => {
       const p = new URLSearchParams(raw), bad = /0999$/.test(p.get("To") ?? "");
-      fs.appendFileSync(LOG, `${JSON.stringify({ to: p.get("To"), body: p.get("Body"), bad })}\n`);
+      fs.appendFileSync(LOG, `${JSON.stringify({ to: p.get("To"), body: p.get("Body"), url: p.get("Url") ?? undefined, bad })}\n`);
       res.writeHead(bad ? 400 : 201, { "content-type": "application/json" });
       res.end(JSON.stringify(bad ? { code: 21211, message: "refused", status: 400 } : { sid: `SM${Date.now()}${Math.random()}`, status: "queued" }));
     });

@@ -20,8 +20,8 @@ export function PersonPick(
   { offers, vendors, staff, trades, tradeId, value, onChange, onAdded }: {
     offers: Offer[]; vendors: DeskVendor[]; staff: StaffPerson[]; trades: Trade[];
     tradeId: string; value: Pick; onChange: (v: Pick) => void;
-    /** Resolves once the new person is in the list. */
-    onAdded: () => Promise<void>;
+    /** Left out where somebody may not add people. Resolves once the new person is in the list. */
+    onAdded?: () => Promise<void>;
   },
 ) {
   const [more, setMore] = useState(false);
@@ -59,7 +59,7 @@ export function PersonPick(
           <button type="button" className="linkbtn" onClick={() => setMore(true)}>Show all</button>
         </div>
       )}
-      {adding ? (
+      {onAdded && (adding ? (
         <AddPerson trades={trades} tradeId={tradeId} onCancel={() => setAdding(false)}
                    onSaved={async (id) => {
                      await onAdded();
@@ -72,7 +72,7 @@ export function PersonPick(
             + Add employee or vendor
           </button>
         </div>
-      )}
+      ))}
     </div>
   );
 }

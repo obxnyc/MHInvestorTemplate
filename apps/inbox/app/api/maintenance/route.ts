@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseServer, requireStaff } from "@/lib/supabase-server";
-import { canSeeOffice, canSeeRepairs, isDesk, labelOf } from "@/lib/roles";
+import { canSeeOffice, canSeeRepairs, canWorkRepairs, isDesk, labelOf } from "@/lib/roles";
+import { workerFor } from "@/lib/worker-for";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { prettyPhone, realPhone } from "@/lib/format";
 import { reachFor } from "@/lib/reachable";
@@ -14,6 +15,8 @@ export const dynamic = "force-dynamic";
 export type DeskRow = DeskJob & {
   tenant: { id: string; name: string | null; phone: string | null; tel: string | null } | null;
   reach: { by: "sms" | "email" | "none"; to?: string; why?: string };
+  /** Whether there is a number to call them on. */
+  canCall: boolean;
   placeHint: string | null;
   /** The message it came from. Two repairs split from one request share it. */
   requestId: string | null;
@@ -99,6 +102,7 @@ export async function GET() {
     .map((k) => last.get(`${id}:${k}`)).filter((x): x is string => Boolean(x))
     .sort().at(-1) ?? null;
 
+  const hide = (r: DeskRow["reach"]): DeskRow["reach"] => (office ? r : { by: r.by, why: r.why });
   const jobs: DeskRow[] = rows.map((r) => {
     const unit = r.units as unknown as { label: string | null; property_id: string;
       properties: { name: string; market_id: string | null } | null } | null;
@@ -128,8 +132,10 @@ export async function GET() {
       conversationId: r.conversation_id,
       threadOpen: Boolean(convo) && convo!.status !== "closed",
       tenant: person ? { id: person.id, name: person.full_name,
-        phone: tel ? prettyPhone(tel) : null, tel } : null,
-      reach: convo ? reachFor(person)
+        // Maintenance staff call and text from here, on the company number.
+        phone: office && tel ? prettyPhone(tel) : null, tel: office ? tel : null } : null,
+      canCall: Boolean(tel),
+      reach: convo ? hide(reachFor(person))
         : { by: "none", why: "This job did not come from a tenant, so there is nobody to message." },
       requestId: r.source_message,
       placeHint: convo?.place_hint ?? null,
@@ -165,6 +171,7 @@ export async function GET() {
     staff: (people.data ?? []).filter((p) => isDesk(p.role)
       || (p.role === "tech" && !employees.has(p.full_name.trim().toLowerCase())))
       .map((p) => ({ id: p.id, name: p.full_name, sub: labelOf(p.role) })),
-    canEdit: isDesk(staff.role), office,
+    canEdit: canWorkRepairs(staff.role), office,
+    me: office ? null : (await workerFor(db, staff.full_name))?.id ?? staff.id,
   });
 }

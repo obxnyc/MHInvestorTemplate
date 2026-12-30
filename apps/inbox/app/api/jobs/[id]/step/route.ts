@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { requireStaff, supabaseServer } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { publicBase } from "@/lib/twilio";
-import { isDesk } from "@/lib/roles";
+import { canWorkRepairs, isDesk, TECH_STEPS } from "@/lib/roles";
+import { workerFor } from "@/lib/worker-for";
 import { pushToStaff } from "@/lib/push";
 import { jobsLink } from "@/lib/dispatch";
 import { textVendor } from "@/lib/text-vendor";
@@ -47,13 +48,18 @@ function instant(v: unknown): string | null | undefined {
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const me = await requireStaff();
   if (!me) return no("not signed in", 401);
-  if (!isDesk(me.role)) return no("not allowed", 403);
+  if (!canWorkRepairs(me.role)) return no("not allowed", 403);
 
   const { id } = await ctx.params;
   const b = await req.json().catch(() => ({})) as Record<string, unknown>;
   const db = supabaseAdmin();
 
-  const { data: job, error: readError } = await (await supabaseServer()).from("work_orders")
+  const desk = isDesk(me.role);
+  if (!desk && !TECH_STEPS.includes(String(b.action))) return no("The office handles this step.", 403);
+  if (!desk && b.costCents != null) return no("The office records costs.", 403);
+  /* Maintenance staff work on every repair, and the row policy shows them only
+     their own, so theirs is read with the server's key. */
+  const { data: job, error: readError } = await (desk ? await supabaseServer() : db).from("work_orders")
     .select("id, summary, detail, status, unit_id, conversation_id, source_message, created_at, assigned_vendor, assigned_tech, scheduled_for, due_at, follow_up_at, trade_id, reported_photos, completion_photos")
     .eq("id", id).maybeSingle();
   if (readError) return no(readError.message, 500);
@@ -84,7 +90,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     };
   };
   const shut = CLOSED.includes(job.status);
-  const action = String(b.action ?? "");
+  let action = String(b.action ?? "");
+  /** This person as an Employee, who is the one work is assigned to. */
+  const mine = desk ? null : await workerFor(db, me.full_name);
+  const myId = mine?.id ?? me.id;
 
   if (shut && !["reopen", "note", "wrap"].includes(action)) {
     return no("This work order is already closed. Reopen it first.", 409);
@@ -96,6 +105,15 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   /** Whoever is the main person now is not also listed beside themselves. */
   const notBoth = (kind: unknown, who: string) =>
     db.from("work_order_helpers").delete().eq("work_order_id", id).eq(column(kind), who);
+
+  const picking = action === "pickup";
+  if (picking) {
+    if (job.assigned_vendor || job.assigned_tech) return no("Somebody already has this work order. Use Reassign to change it.", 409);
+    Object.assign(b, { toKind: mine ? "contact" : "staff", toId: myId, tell: "told",
+      // A visit still to come is kept; a day that has gone by is not one.
+      when: job.scheduled_for && Date.parse(job.scheduled_for) > Date.now() ? job.scheduled_for : null });
+    action = "assign";
+  }
 
   switch (action) {
     case "add": {
@@ -222,7 +240,15 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         await logJob(db, id, "vendor_texted", `Texted ${name}`, by);
       } else {
         await logJob(db, id, kind === "staff" ? "assigned" : "vendor_told",
-          kind === "staff" ? `Assigned to ${name}` : `Assigned to ${name}, notified directly`, by);
+          picking ? `Picked up by ${name}` : kind === "staff" ? `Assigned to ${name}` : `Assigned to ${name}, notified directly`, by);
+      }
+      /* Taking it off somebody is written down with their name. */
+      if (before.assigned_vendor || before.assigned_tech) {
+        const { data: old } = before.assigned_vendor
+          ? await db.from("contacts").select("full_name, company").eq("id", before.assigned_vendor).maybeSingle()
+          : await db.from("staff").select("full_name").eq("id", before.assigned_tech).maybeSingle();
+        const from = old?.full_name || (old as { company?: string | null } | null)?.company;
+        if (from && from !== name) await logJob(db, id, "note", `Reassigned from ${from} to ${name}`, by);
       }
       await notBoth(kind, toId);
       if (when) await logJob(db, id, "scheduled", `${name} scheduled for ${day(when)}`, by);
@@ -233,7 +259,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
           url: `/jobs?job=${id}`, tag: `job-${id}`,
         });
       }
-      return ok({ said: wantsText ? `${name} has been assigned and texted.` : `${name} has been assigned.` });
+      return ok({ said: picking ? "This work order is yours." : wantsText ? `${name} has been assigned and texted.` : `${name} has been assigned.` });
     }
 
     case "unassign": {
@@ -374,13 +400,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
     case "window": {
       if (typeof b.ok !== "boolean") return no("Confirm or decline the window.");
-      const out = await answerWindow(db, id, b.ok, { id: me.id, ...by }, publicBase(req), text("from") || null);
+      const out = await answerWindow(db, id, b.ok, { id: myId, ...by }, publicBase(req), text("from") || null);
       return "error" in out ? no(out.error, 409) : ok(out);
     }
 
     case "called": {
       const out = await calledTenant(db, id, { result: text("result"), seen: text("seen") || null, when: text("when") || null },
-        { id: me.id, ...by }, publicBase(req));
+        { id: myId, ...by }, publicBase(req));
       return "error" in out ? no(out.error, 409) : ok(out);
     }
 
@@ -573,6 +599,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     case "trade": {
       const err = await save({ trade_id: text("tradeId") || null });
       if (err) return no(err, 500);
+      await logJob(db, id, "trade", "Trade changed", by);
       return ok();
     }
 

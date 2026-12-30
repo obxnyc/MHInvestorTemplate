@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { supabaseServer, requireStaff } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { logJob } from "@/lib/job-log";
 import {
   BUCKET, MAX_KEEP_BYTES, keepableExtension, safeName,
 } from "@/lib/media";
@@ -32,8 +33,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const { id } = await ctx.params;
 
   /* Read through the user's own client so row-level security answers the
-     question of whether they may touch this job at all. */
-  const supabase = await supabaseServer();
+     question of whether they may touch this job at all. Maintenance staff
+     work on all of them. */
+  const supabase = staff.role === "tech" ? supabaseAdmin() : await supabaseServer();
   const { data: job } = await supabase
     .from("work_orders").select("id, reported_photos").eq("id", id).maybeSingle();
   if (!job) return NextResponse.json({ error: "not found" }, { status: 404 });
@@ -119,6 +121,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
           + ` ${error.message}`,
       }, { status: 500 });
     }
+  }
+
+  if (added.length) {
+    await logJob(db, id, "note", `Added ${added.length} ${proof ? "completion " : ""}photo${added.length === 1 ? "" : "s"} or file${
+      added.length === 1 ? "" : "s"}`.replace(/photos? or files?/, added.length === 1 ? "file" : "files"),
+      { staffId: staff.id, name: staff.full_name });
   }
 
   /* BOTH HALVES, ALWAYS. Four videos where one was too big is not a

@@ -149,10 +149,10 @@ t("somebody who only works elsewhere is not offered",
 t("no trade, nobody guessed at", () => D.offersFor(null, job(), [v("david")], []).length === 0);
 
 // --- the words ---
-t("the vendor is told where, what and who to ring", () => {
+t("the vendor is told where, what and who, and never the number", () => {
   const s = D.vendorDraft(job({ summary: TIFF, detail: FORM }), { name: "Hollomon, Tammy", phone: "(555) 555-0100" });
   return /EMERGENCY/.test(s) && /116 Tiff Ln/.test(s) && /furnace is out/.test(s)
-    && /Tammy \(555\) 555-0100/.test(s) && !/&#39;|TWA|Unassigned/.test(s);
+    && /Tenant: Tammy\. Call them from the link/.test(s) && !/555/.test(s) && !/&#39;|TWA|Unassigned/.test(s);
 });
 t("the tenant is never given a day nobody set",
   () => !/Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday/.test(
@@ -211,7 +211,8 @@ const block = (name) => {
   }
   throw new Error("unbalanced");
 };
-t("only the desk may move a job", () => /if \(!isDesk\(me\.role\)\) return no\(/.test(src));
+t("only the desk and maintenance staff may move a job, and staff only by their own steps", () =>
+  /if \(!canWorkRepairs\(me\.role\)\) return no\(/.test(src) && /if \(!desk && !TECH_STEPS\.includes\(String\(b\.action\)\)\) return no\(/.test(src));
 t("nobody is texted unless it was asked for, assigned or added", () => {
   const calls = src.split("await textVendor(").length - 1;
   const guarded = ["assign", "add"].every((a) =>

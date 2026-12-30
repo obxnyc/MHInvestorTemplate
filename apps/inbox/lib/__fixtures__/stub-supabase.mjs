@@ -1023,7 +1023,7 @@ createServer((req, res) => {
     if (table === "visit_requests" && url.searchParams.get("order")?.startsWith("asked_at.desc")) {
       rows = [...rows].sort((a, b) => Date.parse(b.asked_at) - Date.parse(a.asked_at)).slice(0, Number(url.searchParams.get("limit") ?? 1e9));
     }
-    if (table === "conversations" && url.searchParams.get("limit") === "1") rows = rows.slice(0, 1);
+    if (["conversations", "calls"].includes(table) && url.searchParams.get("limit") === "1") rows = rows.slice(0, 1);
     // PostgREST answers a `.single()` with an object; supabase-js asks for it
     // with this header, so honouring it is what stops pages throwing.
     /* EMBEDS. PostgREST returns a joined row under the alias asked for, and
@@ -1038,6 +1038,7 @@ createServer((req, res) => {
        that lies in a new place. */
     const EMBEDS = {
       work_order_helpers: { contacts: ["contact_id", "contacts"], staff: ["staff_id", "staff"] },
+      calls: { contacts: ["contact_id", "contacts"] },
       dm_members: { thread: ["thread_id", "dm_threads"] },
       shifts: { properties: ["property_id", "properties"] },
       properties: { owners: ["owner_id", "owners"] },

@@ -7,7 +7,8 @@ import { dueState, dueLabel } from "@/lib/dispatch";
 import { jobTitle, jobWords } from "@/lib/desk";
 import WindowAnswer from "@/components/WindowAnswer";
 import CalledFromLink from "@/components/CalledFromLink";
-import { prettyPhone, realPhone } from "@/lib/format";
+import CallTenant from "@/components/CallTenant";
+import { realPhone } from "@/lib/format";
 import { ASKED, firstName } from "@/lib/visit-talk";
 import JobWhen from "@/components/JobWhen";
 import JobUpdate from "@/components/JobUpdate";
@@ -29,8 +30,8 @@ export const dynamic = "force-dynamic";
  *
  * What the token buys is narrow. It lists one vendor's jobs and accepts photos
  * against them, and the jobs they share. It reads no tenant history and no other
- * vendor's work. The tenant's first name and number are shown only while
- * somebody has to call them about a visit.
+ * vendor's work. The tenant's first name is shown and never the number: a call
+ * goes out from here on the company line.
  */
 export default async function Jobs({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
@@ -180,9 +181,12 @@ export default async function Jobs({ params }: { params: Promise<{ token: string
                   We will text you when a new time is requested.</p>
               ) : <JobWhen token={token} jobId={j.id} going={going} until={j.visit_ends_at} />}
               {going && ask?.confirmed && <p className="jobwhen">✓ The tenant confirmed this time.</p>}
+              {tel && !toCall(j) && (
+                <CallTenant at={`/api/jobs/link/${token}/call`} jobId={j.id} name={firstName(tenant?.full_name) || "the tenant"} />
+              )}
               {toCall(j) && (
                 <CalledFromLink token={token} jobId={j.id} name={firstName(tenant?.full_name) || "the tenant"}
-                                tel={tel} phone={tel && prettyPhone(tel)} from={going} to={j.visit_ends_at} />
+                                canCall={Boolean(tel)} from={going} to={j.visit_ends_at} />
               )}
               <JobUpdate token={token} jobId={j.id} />
               <JobDone token={token} jobId={j.id} />

@@ -2640,3 +2640,21 @@ the setup check says whether Cade's phone is registered. On an iPhone alerts
 only work from the Home Screen app, which has a sign-in of its own: use the
 password there, because an emailed link opens Safari instead. "On" means the
 server kept the device, not that the browser thinks so.
+
+**Maintenance staff run work orders; the office keeps the wording and the
+money** (30 December 2026). Dana, Jay and William sign in as Maintenance. They
+pick a work order up, assign it, schedule it, finish it and create one.
+`TECH_STEPS` in `lib/roles.ts` is the list: cancelling, reopening, combining,
+splitting, retitling, priority and cost are the office's. Somebody who is both
+a sign-in and an Employee contact picks up as the EMPLOYEE (`workerFor`, by
+name), because that row has the reminders and the link.
+
+**The history cannot be removed** (085). A work order cannot be deleted by
+anybody, nor a line of its history or of `audit_log` changed: deleting the work
+order used to take its history with it. Cancel is the only way to put one away.
+
+**Tenant communication stays on the company number.** Nobody going to a repair
+is given a tenant's number, in a text or on a screen. **Call** rings their own
+phone first and joins the tenant when they press 1 (`lib/tenant-call.ts`,
+`/api/twilio/voice/out`); the tenant sees the company number and the history
+says who called and how it ended. `tenant-call-check.mjs` runs it.

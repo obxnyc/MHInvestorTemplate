@@ -417,14 +417,15 @@ const visit = (iso: string) => new Date(iso).toLocaleString("en-US", {
  *  it goes. The link to their job page is added by the server. */
 export function vendorDraft(
   j: Pick<DeskJob, "summary" | "detail" | "where" | "urgency" | "urgencySet">,
-  tenant: { name: string | null; phone: string | null } | null,
+  tenant: { name: string | null } | null,
 ): string {
   const words = jobWords(j.summary, j.detail);
   const title = jobTitle(j.summary, j.detail);
   return [
     `Larabee Homes: ${urgencyOf(j) === 1 ? "EMERGENCY " : ""}work order at ${j.where ?? "[address]"}.`,
     title + (words && words.toLowerCase() !== title.toLowerCase() ? `. ${words}` : ""),
-    tenant?.phone ? `Tenant: ${[tenant.name ? first(tenant.name) : null, tenant.phone].filter(Boolean).join(" ")}` : null,
+    // Not their number: whoever goes calls from the link, on the company line.
+    first(tenant?.name ?? null) ? `Tenant: ${first(tenant!.name)}. Call them from the link below.` : null,
     "When are you available?",
   ].filter(Boolean).join("\n");
 }
