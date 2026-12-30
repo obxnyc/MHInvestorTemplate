@@ -79,6 +79,7 @@ export function navFor(role: string, hidden: readonly string[] = []): Item[] {
 export function accountLinks(readsAll: boolean): { href: string; label: string }[] {
   return [
     { href: "/account", label: "Your sign-in" },
+    { href: "/alerts", label: "Phone alerts" },
     { href: "/settings", label: "Settings" },
     ...(readsAll ? [{ href: "/record", label: "Record" }] : []),
   ];

@@ -39,7 +39,7 @@ const WHOM = {
   desk: "22222222-2222-2222-2222-222222222222",
 };
 const SIGNED_IN = [
-  ["crew", "/clock"], ["crew", "/team"], ["crew", "/settings"],
+  ["crew", "/clock"], ["crew", "/team"], ["crew", "/settings"], ["desk", "/alerts"],
   ["desk", "/home"], ["desk", "/timesheets"], ["desk", "/jobs"],
   /* A repair opened, which is where the whole job is run from. */
   ["desk", "/jobs?job=w4"],

@@ -648,6 +648,10 @@ select{border:1px solid var(--hair);border-radius:var(--radius);
 .pushbar.quiet{background:var(--sunk);color:var(--muted);font-size:.8rem}
 .pushbar button{margin-left:auto;padding:.35rem .8rem;border:none;border-radius:8px;
   background:var(--accent);color:var(--accent-on);font-weight:700}
+.pushbar .pushgo{margin-left:auto;padding:.45rem .8rem;border-radius:8px;
+  background:var(--accent);color:var(--accent-on);font-weight:700;text-decoration:none}
+.alertsteps{margin:.6rem 0 0;padding-left:1.3rem;display:grid;gap:.55rem;line-height:1.45}
+.alertdevices{list-style:none;margin:0;padding:0;display:grid;gap:.4rem}
 
 /* ---- calls, audit, legal ---- */
 .inbox,.audit{padding:1rem 1.25rem 3rem;max-width:60rem;margin-inline:auto;width:100%}

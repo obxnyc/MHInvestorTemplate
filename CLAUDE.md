@@ -2626,3 +2626,17 @@ empty form because `/login` never read its `?code=`. The link is read now,
 `shouldCreateUser` is false, and `lib/new-login.ts` takes up a login that has
 no staff row. Supabase's built-in mail sends about two an hour for the whole
 company; a sender of our own under Auth, SMTP is the cure.
+
+### An alert sent to nobody
+
+Every maintenance request alerted its team, and the four teams have never had
+a member, so it alerted no one while an ordinary text reached the office
+(found 30 December 2026). `whoHears` in `lib/push.ts` decides now: a team with
+nobody on it means the office, and whoever has `reads_all_dms` (Cade) always
+hears. `alerts.test.mjs` holds it.
+
+https://app.larabeehomesllc.com/alerts is where a phone is set up and tested;
+the setup check says whether Cade's phone is registered. On an iPhone alerts
+only work from the Home Screen app, which has a sign-in of its own: use the
+password there, because an emailed link opens Safari instead. "On" means the
+server kept the device, not that the browser thinks so.

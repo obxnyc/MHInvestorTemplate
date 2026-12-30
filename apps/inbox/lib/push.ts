@@ -1,6 +1,6 @@
 import webpush from "web-push";
 import { supabaseAdmin } from "./supabase-admin";
-import { DESK } from "./roles";
+import { isDesk } from "./roles";
 
 let configured = false;
 function configure() {
@@ -70,6 +70,9 @@ export async function pushToStaff(staffIds: string[], payload: Push): Promise<nu
       await webpush.sendNotification(
         { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
         JSON.stringify(payload),
+        // Without this a phone asleep in a pocket may be told whenever it
+        // next wakes up, which is not "immediately".
+        { urgency: "high" },
       );
       took++;
     } catch (e) {
@@ -99,23 +102,40 @@ export async function mayHear(
   return ids.filter((id) => allowed.has(id));
 }
 
-/** Everyone on the team that owns this conversation, minus the person who
+/** Who hears about a conversation, given who is on its team.
+ *
+ *  A TEAM WITH NOBODY ON IT IS NOT AN AUDIENCE. The four teams exist and
+ *  nobody has ever been put on one, so every maintenance request was sent to
+ *  its team, which was no one, while a text with no team at all reached the
+ *  office (found 30 December 2026). Empty now means the office, the same as
+ *  no team.
+ *
+ *  And whoever reads everything is always told, so that putting two people
+ *  on Maintenance one day does not quietly stop the owner's alerts. */
+export async function whoHears(
+  db: ReturnType<typeof supabaseAdmin>, teamId: string | null,
+): Promise<string[]> {
+  const { data: staff, error } = await db.from("staff")
+    .select("id, role, reads_all_dms").eq("active", true);
+  if (error) console.error("push: could not read staff", error.message);
+  const active = staff ?? [];
+
+  let team: string[] = [];
+  if (teamId) {
+    const { data } = await db.from("team_members").select("staff_id").eq("team_id", teamId);
+    const on = new Set((data ?? []).map((r) => r.staff_id as string));
+    team = active.filter((s) => on.has(s.id)).map((s) => s.id as string);
+  }
+  if (!team.length) team = active.filter((s) => isDesk(s.role)).map((s) => s.id as string);
+  const owners = active.filter((s) => s.reads_all_dms).map((s) => s.id as string);
+  return [...new Set([...team, ...owners])];
+}
+
+/** Everyone who should hear about this conversation, minus the person who
  *  caused the event -- nobody needs their own action pushed back at them. */
 export async function pushToTeam(
   teamId: string | null, payload: Push, exceptStaffId?: string | null,
 ) {
-  const db = supabaseAdmin();
-  let ids: string[] = [];
-
-  if (teamId) {
-    const { data } = await db.from("team_members").select("staff_id").eq("team_id", teamId);
-    ids = (data ?? []).map((r) => r.staff_id);
-  } else {
-    // Unrouted thread: fall back to office staff so it cannot sit unseen.
-    const { data } = await db.from("staff")
-      .select("id").eq("active", true).in("role", DESK);
-    ids = (data ?? []).map((r) => r.id);
-  }
-
+  const ids = await whoHears(supabaseAdmin(), teamId);
   await pushToStaff(ids.filter((id) => id !== exceptStaffId), payload);
 }

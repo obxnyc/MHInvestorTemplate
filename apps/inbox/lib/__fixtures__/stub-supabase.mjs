@@ -257,7 +257,7 @@ const TABLES = {
       completed_at: iso(now - 60 * 24 * 3600e3), created_at: iso(now - 61 * 24 * 3600e3) }),
   ],
   /* One shared, so "only the main person's" and "everybody's" differ. */
-  visit_requests: [], visit_texts: [],
+  visit_requests: [], visit_texts: [], push_subscriptions: [],
   work_order_helpers: [
     { id: "wh1", work_order_id: "w2", contact_id: "vn1", staff_id: null, added_by: DESK,
       added_at: iso(now - 864e5), texted_at: iso(now - 864e5) },
