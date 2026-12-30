@@ -20,6 +20,7 @@
  *  and in production a server component that throws renders as an opaque digest
  *  with the message stripped -- so the same checks are also served as JSON,
  *  where the failure explains itself. */
+import { isPhone } from "./device-name";
 import twilio from "twilio";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -498,6 +499,22 @@ async function databaseChecks(): Promise<Check[]> {
   const db = supabaseAdmin();
   out.push({ name: "Database (service role)", level: "good",
     detail: "The server can read and write." });
+
+  // Whether an alert could reach anybody's phone. Without the keys pushToStaff
+  // returns quietly, and with nobody registered it does the same.
+  const keys = Boolean(process.env.VAPID_PRIVATE_KEY && process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY);
+  const { data: owners } = await db.from("staff").select("id, full_name, push_subscriptions(user_agent)")
+    .eq("active", true).eq("reads_all_dms", true);
+  const without = (owners ?? []).filter((o) => !((o.push_subscriptions ?? []) as { user_agent: string | null }[])
+    .some((d) => isPhone(d.user_agent)));
+  out.push(!keys
+    ? { name: "Phone alerts", level: "bad", detail: "The alert keys are not set, so no alert is sent to anybody.",
+        fix: "Add NEXT_PUBLIC_VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in Vercel, then redeploy." }
+    : without.length
+      ? { name: "Phone alerts", level: "warn",
+          detail: `No phone is registered for ${without.map((o) => o.full_name).join(", ")}.`,
+          fix: "On that phone, open https://app.larabeehomesllc.com/alerts and follow the steps." }
+      : { name: "Phone alerts", level: "good", detail: "The keys are set and a phone is registered." });
 
   // Whether anything has actually arrived. This is the question being asked
   // when someone says "I texted it and nothing came up", and it has two very

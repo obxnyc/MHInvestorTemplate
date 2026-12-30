@@ -20,6 +20,7 @@ export default async function Settings() {
   const groups: [string, [string, string, string, boolean][]][] = [
     ["Your account", [
       ["/account", "Your sign-in", "Set a password, see what access you have", true],
+      ["/alerts", "Phone alerts", "Hear about new messages and maintenance requests right away", true],
     ]],
     ["The business", [
       ["/people", "People", "Staff, field staff, the trade directory and who's asked for access", office],
