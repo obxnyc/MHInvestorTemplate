@@ -9,7 +9,7 @@ import WhosHere from "@/components/WhosHere";
 import MaintenanceBox from "@/components/MaintenanceBox";
 import type { JobRow } from "@/lib/jobs";
 import { redirect } from "next/navigation";
-import { isClockOnly } from "@/lib/roles";
+import { canSeeOffice, isClockOnly } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +40,8 @@ export default async function Home() {
   if (isClockOnly(me?.role)) redirect("/clock");
   if (!me) return null;
   const supabase = await supabaseServer();
+  // What repairs cost, what is owed and where the money goes are the office's.
+  const office = canSeeOffice(me.role);
 
   const now = new Date();
   const weekAhead = new Date(now.getTime() + 7 * 864e5).toISOString();
@@ -243,8 +245,8 @@ export default async function Home() {
                   ? "no showings in the last 30 days"
                   : `${turnout}% turned up, last 30 days`} />
 
-        <Metric label="Paid to trades" value={money(spent)}
-                note="last 30 days, from jobs with a cost on them" />
+        {office && <Metric label="Paid to trades" value={money(spent)}
+                note="last 30 days, from jobs with a cost on them" />}
 
         <Metric label="Average repair" value={avgDays === null ? null : `${avgDays} days`}
                 note={avgDays === null
@@ -257,19 +259,21 @@ export default async function Home() {
 
         {/* Below here: built, and waiting on the data. Each says what it needs,
             because a card showing zero would be read as an answer. */}
+        {office && <>
         <Metric label="Expiring leases" pending="No leases on file" />
         <Metric label="Delinquency" pending="No rent ledger" />
         <Metric label="Money in" pending="No payments on file" />
         <Metric label="Outstanding invoices" pending="No invoices on file" />
+        </>}
       </div>
 
-      <p className="dashnote">
+      {office && <p className="dashnote">
         The last four need lease, rent and invoice data, which lives in Rent
         Manager today. They are laid out and empty on purpose — a figure invented
         to fill the space is worse than a gap that says what it is waiting for.
-      </p>
+      </p>}
 
-      {whereItGoes.length ? (
+      {office && whereItGoes.length ? (
         /* Where the money is going, and where there is more of it.
          *
          * Money to be had first -- it is the only line anybody can act on

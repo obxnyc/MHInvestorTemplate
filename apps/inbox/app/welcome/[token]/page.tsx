@@ -178,14 +178,14 @@ export default function Welcome({ params }: { params: Promise<{ token: string }>
                 const out = await res.json().catch(() => ({}));
                 if (!res.ok) return out.error ?? "That didn't work.";
                 /* Signed in on the spot, so the first thing they see is the
-                   clock rather than a sign-in page asking for the PIN they
+                   app (for crew, the clock) rather than a sign-in page asking for the PIN they
                    typed four seconds ago. */
                 if (out.signIn) {
                   await supabaseBrowser().auth.verifyOtp({
                     token_hash: out.signIn, type: "email",
                   }).catch(() => null);
                 }
-                location.assign("/clock");
+                location.assign(known.crew ? "/clock" : "/home");
                 return null;
               }} />
             {known?.phone && (

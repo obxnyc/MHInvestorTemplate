@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireStaff, supabaseServer } from "@/lib/supabase-server";
-import { isDesk } from "@/lib/roles";
+import { supabaseAdmin } from "@/lib/supabase-admin";
+import { canScope, canSeeBudget } from "@/lib/roles";
 import { itemsFor, templateById } from "@/lib/project-templates";
 
 export const runtime = "nodejs";
@@ -34,6 +35,7 @@ export async function GET(req: Request) {
     const waiting = (notes.data ?? []).filter((n) => n.project_id === p.id);
     return {
       ...p,
+      budget_cents: canSeeBudget(me.role) ? p.budget_cents : null,
       done: mine.filter((i) => i.done_at).length,
       total: mine.length,
       skipped: mine.filter((i) => i.skipped_reason && !i.done_at).length,
@@ -45,12 +47,12 @@ export async function GET(req: Request) {
   return NextResponse.json({ projects: out, crews: (settings?.crews as string[] | null) ?? [] });
 }
 
-/** Start a project from a template. The desk's job. */
+/** Start a project from a template: the office, or maintenance staff. */
 export async function POST(req: Request) {
   const me = await requireStaff();
   if (!me) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
-  if (!isDesk(me.role)) {
-    return NextResponse.json({ error: "Only the office can start a project." }, { status: 403 });
+  if (!canScope(me.role)) {
+    return NextResponse.json({ error: "Only the office and maintenance staff can start a project." }, { status: 403 });
   }
   const body = await req.json().catch(() => ({}));
   const template = templateById(String(body.template ?? ""));
@@ -82,7 +84,8 @@ export async function POST(req: Request) {
     const { data: settings } = await db.from("project_settings").select("crews").maybeSingle();
     const crews = (settings?.crews as string[] | null) ?? [];
     if (!crews.some((c) => c.toLowerCase() === crew.toLowerCase())) {
-      await db.from("project_settings").update({ crews: [...crews, crew] }).eq("id", true);
+      // The list is the office's to change; adding the name just typed is not.
+      await supabaseAdmin().from("project_settings").update({ crews: [...crews, crew] }).eq("id", true);
     }
   }
 

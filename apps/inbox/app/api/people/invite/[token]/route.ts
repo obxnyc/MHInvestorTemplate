@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { prettyPhone } from "@/lib/format";
 import { FIELD, isClockOnly } from "@/lib/roles";
+import { newLogin, undoLogin } from "@/lib/new-login";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -88,32 +89,30 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     { auth: { persistSession: false, autoRefreshToken: false } },
   );
 
-  const { data: created, error: authError } = await auth.auth.admin.createUser({
-    email: mail, email_confirm: true,
-  });
-  if (authError || !created?.user) {
+  const login = await newLogin(auth, mail);
+  if (!login.ok) {
     // Handed back so it can be tried again with a different address.
     await db.from("staff_invites").update({ used_at: null }).eq("token", token);
     return NextResponse.json({
-      error: /already/i.test(authError?.message ?? "")
+      error: login.taken
         ? "There's already an account on that email. Use another, or ask the office."
         : "Could not set up the account.",
     }, { status: 400 });
   }
 
   const { error: rowError } = await db.from("staff").insert({
-    id: created.user.id, full_name: name, role: invite.role,
+    id: login.id, full_name: name, role: invite.role,
     // Crew never ring for tenant calls; see `rings` in lib/voice.ts.
     forward_to: isClockOnly(invite.role) ? null : invite.phone,
   });
   if (rowError) {
-    await auth.auth.admin.deleteUser(created.user.id);
+    await undoLogin(auth, login);
     await db.from("staff_invites").update({ used_at: null }).eq("token", token);
     return NextResponse.json({ error: rowError.message }, { status: 500 });
   }
 
   await db.from("staff_invites")
-    .update({ staff_id: created.user.id }).eq("token", token);
+    .update({ staff_id: login.id }).eq("token", token);
 
   // Signed in on the spot. The same one-time link the PIN pad uses: minted
   // here, spent immediately by the browser, never stored.

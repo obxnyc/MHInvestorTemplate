@@ -122,3 +122,25 @@ export const isViewer = (v: unknown): boolean => v === "viewer";
  */
 export const canSeeOffice = (role: unknown): boolean =>
   isDesk(role) || isViewer(role);
+
+/**
+ * May this person LOOK at every open work order?
+ *
+ * The office, and maintenance staff: "i do want dana to be able to see open
+ * work orders" (30 December 2026). Looking only -- changing one is still
+ * `isDesk` -- and what a repair cost, its invoice and the message threads
+ * stay with `canSeeOffice`. An employee is not shown invoices.
+ */
+export const canSeeRepairs = (role: unknown): boolean =>
+  canSeeOffice(role) || role === "tech";
+
+/**
+ * May this person start a project and write its scope of work?
+ *
+ * The office, and maintenance staff (the owner, 30 December 2026). Approving
+ * one, its stage and its budget are still the office's.
+ */
+export const canScope = (role: unknown): boolean => isDesk(role) || role === "tech";
+
+/** A project's budget. Not shown to maintenance staff unless the owner says. */
+export const canSeeBudget = (role: unknown): boolean => role !== "tech";

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireStaff, supabaseServer } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { signMedia } from "@/lib/media";
-import { canSeeOffice, isDesk } from "@/lib/roles";
+import { canSeeOffice, canSeeRepairs, isDesk } from "@/lib/roles";
 
 export const runtime = "nodejs";
 
@@ -14,12 +14,15 @@ export const runtime = "nodejs";
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const staff = await requireStaff();
   if (!staff) return NextResponse.json({ error: "not signed in" }, { status: 401 });
-  if (!canSeeOffice(staff.role)) {
+  if (!canSeeRepairs(staff.role)) {
     return NextResponse.json({ error: "not allowed" }, { status: 403 });
   }
 
   const { id } = await ctx.params;
-  const db = await supabaseServer();
+  /* Maintenance staff: the repair, its photographs and its history. Not the
+     threads, where a vendor's price is as likely as anything. */
+  const office = canSeeOffice(staff.role);
+  const db = office ? await supabaseServer() : supabaseAdmin();
   const { data: job, error } = await db.from("work_orders")
     .select("id, conversation_id, assigned_vendor, reported_photos, completion_photos, completion_waiver")
     .eq("id", id).maybeSingle();
@@ -27,7 +30,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   if (!job) return NextResponse.json({ error: "not found" }, { status: 404 });
 
   const said = async (thread: string | null, n: number) => {
-    if (!thread) return [];
+    if (!thread || !office) return [];
     const { data } = await db.from("messages")
       .select("id, direction, body, body_en, channel, status, created_at")
       .eq("conversation_id", thread).in("channel", ["sms", "email"])
@@ -76,7 +79,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   return NextResponse.json({
     events: (events.data ?? []).map((e) => ({
       id: e.id, at: e.at, kind: e.kind, body: e.body, who: e.who_name })),
-    tenantSaid: tenant, vendors,
+    tenantSaid: tenant, vendors: office ? vendors : vendors.map((v) => ({ ...v, thread: null })),
     before: files(before), after: files(after), waiver: job.completion_waiver,
     // Two issues on one thread cannot say which this job is.
     rmIssue: issue.data?.length === 1

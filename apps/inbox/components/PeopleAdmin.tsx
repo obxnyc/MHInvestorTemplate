@@ -329,8 +329,8 @@ export default function PeopleAdmin(
               <h2>Or add them by hand</h2>
               <p className="muted">
                 For somebody without a mobile you can text, or when you&rsquo;d
-                rather type it yourself. They then use &ldquo;Set or reset my
-                password&rdquo; at sign-in.
+                rather type it yourself. They then press &ldquo;Forgot
+                password?&rdquo; at sign-in to choose one.
               </p>
               <label htmlFor="n">Name</label>
               <input id="n" value={name} onChange={(e) => setName(e.target.value)} required />

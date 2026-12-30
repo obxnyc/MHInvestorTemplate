@@ -2612,6 +2612,21 @@ near a visit. The visit STAYS ON, the work order goes to Needs attention, and
 the 45-minute reminder tells the person going to call first. What came of the
 call is `calledTenant`, one function for his page and the office's.
 
+**Maintenance staff see every work order and no money** (084, 30 December
+2026). The Maintenance role (`tech`) reads all work orders, view-only, and
+creates projects and writes scopes of work. It never sees an invoice, a cost
+or a project budget: `canSeeRepairs`, `canScope` and `canSeeBudget` in
+`lib/roles.ts` are the rule for the screens and routes, and 084 is the rule
+for the rows. Approving a project stays with the owner.
+
+**Asking for a sign-in link must never make a login.** Dana pressed "Email me
+a link" before he was staff. Supabase quietly made him a login with nobody
+behind it, that login then blocked adding him, and the link itself opened an
+empty form because `/login` never read its `?code=`. The link is read now,
+`shouldCreateUser` is false, and `lib/new-login.ts` takes up a login that has
+no staff row. Supabase's built-in mail sends about two an hour for the whole
+company; a sender of our own under Auth, SMTP is the cure.
+
 ### An alert sent to nobody
 
 Every maintenance request alerted its team, and the four teams have never had

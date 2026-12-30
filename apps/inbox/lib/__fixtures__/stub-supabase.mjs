@@ -47,6 +47,10 @@ const STAFF = [
   { id: "55555555-5555-5555-5555-555555555555", full_name: "Hannah Pappas", role: "office",
     forward_to: null, client_identity: null, active: true, created_at: "2026-01-01T00:00:00Z",
     hidden_areas: [], reads_all_dms: false },
+  // Maintenance staff: every work order, no money (30 December 2026).
+  { id: "66666666-6666-4666-8666-666666666666", full_name: "Lee Marsh", role: "tech",
+    forward_to: null, client_identity: null, active: true, created_at: "2026-01-01T00:00:00Z",
+    hidden_areas: [], reads_all_dms: false },
   { id: GUEST, full_name: "Robin Vale", role: "viewer",
     forward_to: null, client_identity: null, active: true,
     created_at: "2026-01-01T00:00:00Z", hidden_areas: [], reads_all_dms: false },
@@ -203,6 +207,15 @@ const TABLES = {
      Three different states too -- an emergency, something under way, and
      one nobody has picked up -- because a single state cannot show whether
      the row reports the job's state or just the fact of it. */
+  projects: [{ id: "pr1", code: "LH-2026-001", title: "Lot 12 turn", type: "maintenance", template: "turn", stage: "pre",
+    crew: null, budget_cents: 850000, key_location: "In the mailbox", created_at: "2026-12-01T12:00:00Z", property_id: "p1", unit_id: null,
+    properties: { name: "Cross Creek", address: null }, units: null }],
+  project_items: [], project_media: [], project_rooms: [],
+  project_notes: [{ id: "pn1", project_id: "pr1", kind: "text", transcript: "Back steps are rotten.", english: null, audio_path: null,
+    suggestion: { summary: "", lines: [{ trade: "Carpentry", description: "Replace the back steps" }] },
+    author: "66666666-6666-4666-8666-666666666666", created_at: "2026-12-02T12:00:00Z", ack_at: null, ack_by: null, outcome: null }],
+  project_scope: [{ id: "ps1", project_id: "pr1", trade: "Paint", description: "Paint the living room", qty: 300, unit: "sq ft", created_at: "2026-12-02T12:00:00Z" }],
+  project_settings: [{ id: true, office_phone: null, crews: ["Lee's crew"] }],
   work_orders: [
     WO({ id: "w1", conversation_id: "cv1", unit_id: "u1", summary: "Pipes overflowing",
       urgency: 1, status: "new", created_at: iso(now - 30e3) }),
@@ -237,7 +250,7 @@ const TABLES = {
       urgency: 4, status: "scheduled", assigned_tech: DESK,
       scheduled_for: iso(now + 2 * 24 * 3600e3), created_at: iso(now - 2 * 24 * 3600e3) }),
     WO({ id: "w8", conversation_id: null, unit_id: "u2", summary: "Heat pump not heating",
-      urgency: 2, status: "done", assigned_vendor: "vn1", trade_id: "hvac", cost_cents: 24000,
+      urgency: 2, status: "done", assigned_vendor: "vn1", trade_id: "hvac", cost_cents: 24000, invoice_ref: "INV-118",
       completed_at: iso(now - 40 * 24 * 3600e3), created_at: iso(now - 44 * 24 * 3600e3) }),
     WO({ id: "w9", conversation_id: null, unit_id: "u1", summary: "Furnace will not light",
       urgency: 1, status: "done", assigned_vendor: "vn1", trade_id: "hvac", cost_cents: 31500,

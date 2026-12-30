@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { requireStaff } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { isRole, isClockOnly } from "@/lib/roles";
+import { newLogin, undoLogin } from "@/lib/new-login";
 
 export const runtime = "nodejs";
 
@@ -40,20 +41,17 @@ export async function POST(req: Request) {
   // Confirmed on creation: the invitation IS the confirmation, and a person who
   // has to find a confirmation email before they can find a sign-in email will
   // simply ring the office instead.
-  const { data: created, error } = await admin.auth.admin.createUser({
-    email: mail, email_confirm: true,
-  });
-  if (error || !created?.user) {
-    const already = /already/i.test(error?.message ?? "");
+  const login = await newLogin(admin, mail);
+  if (!login.ok) {
     return NextResponse.json(
-      { error: already ? "Somebody already uses that email." : (error?.message ?? "Could not create the account.") },
+      { error: login.taken ? "Somebody already uses that email." : login.error },
       { status: 400 },
     );
   }
 
   const db = supabaseAdmin();
   const { error: rowError } = await db.from("staff").insert({
-    id: created.user.id,
+    id: login.id,
     full_name: String(fullName).trim(),
     role,
     // Crew never ring for tenant calls; see `rings` in lib/voice.ts.
@@ -63,9 +61,9 @@ export async function POST(req: Request) {
     // Do not leave a sign-in account with no staff record behind it: that is an
     // account that can authenticate and then see nothing, which looks like a
     // broken app rather than a half-finished invitation.
-    await admin.auth.admin.deleteUser(created.user.id);
+    await undoLogin(admin, login);
     return NextResponse.json({ error: rowError.message }, { status: 500 });
   }
 
-  return NextResponse.json({ ok: true, id: created.user.id });
+  return NextResponse.json({ ok: true, id: login.id });
 }

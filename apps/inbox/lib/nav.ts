@@ -11,19 +11,19 @@
  * poor place to ask it.
  */
 import { hiddenHref } from "./areas";
-import { canSeeOffice, isClockOnly, isDesk } from "./roles";
+import { canSeeOffice, canSeeRepairs, isClockOnly, isDesk } from "./roles";
 
 /** Who a page lets in. It must say what the PAGE says -- nav.test.mjs reads
  *  the pages and compares -- because a link that sends somebody back to the
  *  inbox reads as a broken button. */
-export type Who = "all" | "office" | "desk" | "admin";
+export type Who = "all" | "repairs" | "office" | "desk" | "admin";
 export type Page = { href: string; label: string; who: Who };
 export type Item = { href: string; label: string; under?: Page[] };
 
 const BAR: (Page | { label: string; under: Page[] })[] = [
   { href: "/home", label: "Home", who: "all" },
   { href: "/", label: "Messages", who: "all" },
-  { href: "/jobs", label: "Maintenance", who: "office" },
+  { href: "/jobs", label: "Maintenance", who: "repairs" },
   { label: "Tenants", under: [
     { href: "/leasing", label: "Leasing", who: "office" },
   ] },
@@ -52,6 +52,7 @@ const CLOCK_BAR: Page[] = [
 
 const admits = (who: Who, role: string): boolean =>
   who === "all" ? true
+  : who === "repairs" ? canSeeRepairs(role)
   : who === "office" ? canSeeOffice(role)
   : who === "desk" ? isDesk(role)
   : role === "admin";

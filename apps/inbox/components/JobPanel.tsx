@@ -294,7 +294,7 @@ export default function JobPanel(
         </h3>
         {problem && <p className="err" role="alert">{problem}</p>}
 
-        {!desk.canEdit ? <p className="stepwhy">You have view-only access.</p> : <>
+        {!desk.canEdit ? <p className="stepwhy">The office handles this step. You can view the work order.</p> : <>
         {mode === "place" && (job.conversationId ? (
           <PlaceNeeded conversationId={job.conversationId} hint={job.placeHint}
                        contact={job.tenant ? {
@@ -605,7 +605,7 @@ export default function JobPanel(
         )}
       </section>
 
-      {job.conversationId && (
+      {job.conversationId && desk.office && (
         <section className="jpsec">
           <h3>Messages with {first(job.tenant?.name)}</h3>
           <Lines lines={detail?.tenantSaid ?? null} them={first(job.tenant?.name)} none="No messages yet." />
@@ -613,7 +613,7 @@ export default function JobPanel(
         </section>
       )}
 
-      {(detail?.vendors ?? []).map((v) => (
+      {(desk.office ? detail?.vendors ?? [] : []).map((v) => (
         <section className="jpsec" key={v.id}>
           <h3>Messages with {v.name}</h3>
           <Lines lines={v.said} them={first(v.name)} none="No messages yet." />
@@ -631,7 +631,10 @@ export default function JobPanel(
         </section>
       )}
 
-      <Costs key={job.status} job={job} desk={desk} reload={reload} />
+      {desk.office ? <Costs key={job.status} job={job} desk={desk} reload={reload} />
+        : job.finding && (
+          <section className="jpsec"><h3>Cause</h3><p className="jpwords">{job.finding}</p></section>
+        )}
 
       <Before job={job} desk={desk} onOpen={onOpen} />
 

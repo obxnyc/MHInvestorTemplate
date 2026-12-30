@@ -29,30 +29,22 @@ const WHO: [Who, string][] = [
  * All three identify one person. Nobody shares an account: the name on a reply,
  * the read receipt and the typing indicator would all become lies at once.
  */
-/** What a sign-in email failure actually means, in words somebody can act on.
+/** What a sign-in email failure means, to the person at the door.
  *
- *  Supabase's BUILT-IN email sender is rate-limited to a handful of messages
- *  an hour and is not meant for production. When it refuses, it says "email
- *  rate limit exceeded" -- which names the symptom, says nothing about the
- *  cause, and gives no way forward. Somebody then waits, tries again, gets
- *  the same thing, and concludes the address is wrong.
- *
- *  The project already pays for Postmark. Pointing Supabase's SMTP settings
- *  at it lifts the limit permanently, and that is the sentence that belongs
- *  on screen rather than the provider's own.
+ *  The rate limit is Supabase's built-in mail sender, a couple of messages an
+ *  hour until its SMTP settings point at Postmark (Authentication, Emails).
+ *  This page used to say all that, to an employee who can change none of it
+ *  (30 December 2026). It says what he can do instead.
  */
 function sayWhy(message: string): string {
   if (/rate limit|too many/i.test(message)) {
-    return "No email was sent. The database's built-in mail service only"
-      + " allows a few messages an hour and has hit that limit — this is not"
-      + " about the address you typed. An admin can lift it for good by"
-      + " pointing Supabase's SMTP settings at Postmark, under"
-      + " Authentication → Emails. Until then, a password set directly on the"
-      + " account signs in without any email at all.";
+    return "We couldn't send the email just now. Nothing is wrong with your"
+      + " address. Try again in an hour, or call the office and they can text"
+      + " you a setup link instead.";
   }
   if (/signup|not allowed|disabled/i.test(message)) {
-    return "That address has no account here yet. Ask an admin to add you on"
-      + " the people page.";
+    return "That email isn't set up yet. Call the office and ask them to add"
+      + " you as staff.";
   }
   return message;
 }
@@ -94,10 +86,52 @@ export default function Login() {
 
   const supabase = () => supabaseBrowser();
 
+  /** In, if there is a member of staff behind this sign-in.
+   *
+   *  Without one the app sends them straight back to this page with nothing
+   *  said, which looks like a sign-in that did not work. */
+  async function enter(userId: string) {
+    const { data, error } = await supabase().from("staff")
+      .select("id").eq("id", userId).maybeSingle();
+    if (!error && !data) {
+      await supabase().auth.signOut();
+      setState("error");
+      setMessage("Your email works, but the office hasn't added you as staff"
+        + " yet. Call the office and ask them to add you.");
+      return;
+    }
+    location.assign("/");
+  }
+
+  /* WHERE THE EMAILED SIGN-IN LINK ACTUALLY LANDS.
+   *
+   * It is addressed to "/", and nobody is signed in yet, so the proxy sends
+   * it here with its one-use code still on the address. Nothing on this page
+   * read that code: the link was spent and an empty sign-in form came up.
+   * Making the client is what trades the code for a session. */
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const h = new URLSearchParams(window.location.hash.slice(1));
+    const failed = q.has("error") || h.has("error");
+    if (!failed && !q.has("code")) return;
+    setState("working");
+    const dead = () => {
+      setState("error");
+      setMessage("That link didn't work. It may have expired or been used, or"
+        + " it was opened in a different browser from the one you asked in.");
+    };
+    if (failed) { dead(); return; }
+    supabase().auth.getSession()
+      .then(({ data }) => data.session ? enter(data.session.user.id) : dead())
+      .catch(dead);
+    // Once, for the address this page was opened on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   async function signIn(e: React.FormEvent) {
     e.preventDefault();
     setState("working");
-    const { error } = await supabase().auth.signInWithPassword({ email, password });
+    const { data, error } = await supabase().auth.signInWithPassword({ email, password });
     if (error) {
       setState("error");
       // Never "no account with that email". A sign-in page that tells the
@@ -106,14 +140,16 @@ export default function Login() {
       setMessage("That email and password don't match.");
       return;
     }
-    location.assign("/");
+    await enter(data.user.id);
   }
 
   async function sendLink(e: React.FormEvent) {
     e.preventDefault();
     setState("working");
     const { error } = await supabase().auth.signInWithOtp({
-      email, options: { emailRedirectTo: `${location.origin}/` },
+      email,
+      // Never make an account for whatever was typed: see lib/new-login.ts.
+      options: { emailRedirectTo: `${location.origin}/`, shouldCreateUser: false },
     });
     if (error) { setState("error"); setMessage(sayWhy(error.message)); return; }
     setState("sent");

@@ -31,7 +31,7 @@ type Data = {
   };
   items: Item[]; media: Media[]; notes: Note[]; scope: (ScopeLine & { id: string })[]; rooms: Room[];
   officePhone: string | null; names: Record<string, string>;
-  me: { id: string; role: string; desk: boolean; approves: boolean };
+  me: { id: string; role: string; desk: boolean; scopes: boolean; approves: boolean };
 };
 
 const PHASES: Phase[] = ["pre", "during", "post"];
@@ -84,8 +84,8 @@ export default function ProjectScreen({ id }: { id: string }) {
   }, [id]);
   useEffect(() => { load(); }, [load]);
 
-  // The office sees the overview first; everybody else the next step.
-  const shown = view ?? (data?.me.desk ? "overview" : "steps");
+  // Whoever writes the scope sees the overview first; everybody else the next step.
+  const shown = view ?? (data?.me.scopes ? "overview" : "steps");
 
   const ordered = useMemo(() => {
     const items = data?.items ?? [];
@@ -380,6 +380,7 @@ function Overview({ data, lang, ordered, reload, flash }: {
             ))}
           </div>
         ) : <p className="pjmuted">—</p>}
+        {data.me.scopes ? <AddScope data={data} reload={reload} flash={flash} /> : null}
       </section>
 
       <section>
@@ -435,7 +436,7 @@ function NoteCard({ note, data, lang, reload, flash }: {
       {note.english ? <p className="pjsub">Translated from Spanish. Said: “{note.transcript}”</p> : null}
       {note.suggestion?.summary ? <p className="pjsub">{note.suggestion.summary}</p> : null}
 
-      {!note.ack_at && data.me.desk ? (
+      {!note.ack_at && data.me.scopes ? (
         <>
           {lines.length ? (
             <div className="pjsugg">
@@ -456,6 +457,34 @@ function NoteCard({ note, data, lang, reload, flash }: {
         </>
       ) : note.outcome ? <p className="pjsub">{note.outcome === "scope" ? "Added to scope" : "Kept as a note"}</p> : null}
     </div>
+  );
+}
+
+/** A line of the scope, typed. It used to come only out of a voice note. */
+function AddScope({ data, reload, flash }: { data: Data; reload: () => void; flash: (s: string) => void }) {
+  const [trade, setTrade] = useState(""), [what, setWhat] = useState("");
+  const [qty, setQty] = useState(""), [unit, setUnit] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await send(`/api/projects/${data.project.id}/scope`, "POST", { trade, description: what, qty, unit });
+      setWhat(""); setQty(""); setUnit(""); reload();
+    } catch (err) { flash(err instanceof Error ? err.message : String(err)); }
+    setBusy(false);
+  }
+
+  return (
+    <form className="pjc pjroomform" onSubmit={save}>
+      <label htmlFor="pj-sw">Work needed<input id="pj-sw" value={what} required maxLength={500}
+             onChange={(e) => setWhat(e.target.value)} placeholder="Replace the back steps" /></label>
+      <label htmlFor="pj-st">Trade<input id="pj-st" value={trade} onChange={(e) => setTrade(e.target.value)} placeholder="Carpentry" /></label>
+      <label htmlFor="pj-sq">Quantity<input id="pj-sq" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} /></label>
+      <label htmlFor="pj-su">Unit<input id="pj-su" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="sq ft" /></label>
+      <button type="submit" className="btn pri" disabled={busy || !what.trim()}>{busy ? "Saving…" : "Add to scope"}</button>
+    </form>
   );
 }
 
