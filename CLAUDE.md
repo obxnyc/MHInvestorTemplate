@@ -2611,3 +2611,17 @@ crew clock's timer, `/api/cron/clock-texts`, because the visit timer only runs
 near a visit. The visit STAYS ON, the work order goes to Needs attention, and
 the 45-minute reminder tells the person going to call first. What came of the
 call is `calledTenant`, one function for his page and the office's.
+
+### An alert sent to nobody
+
+Every maintenance request alerted its team, and the four teams have never had
+a member, so it alerted no one while an ordinary text reached the office
+(found 30 December 2026). `whoHears` in `lib/push.ts` decides now: a team with
+nobody on it means the office, and whoever has `reads_all_dms` (Cade) always
+hears. `alerts.test.mjs` holds it.
+
+https://app.larabeehomesllc.com/alerts is where a phone is set up and tested;
+the setup check says whether Cade's phone is registered. On an iPhone alerts
+only work from the Home Screen app, which has a sign-in of its own: use the
+password there, because an emailed link opens Safari instead. "On" means the
+server kept the device, not that the browser thinks so.

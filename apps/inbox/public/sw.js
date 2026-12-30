@@ -5,6 +5,11 @@
    and just shows the notification. That degrades cleanly: tapping the body
    opens the thread on every platform, so nothing needs special-casing. */
 
+// A corrected worker takes over at once, rather than when every window of the
+// app has been closed -- which on a home-screen app can be weeks.
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+
 self.addEventListener("push", (event) => {
   if (!event.data) return;
   let p;
@@ -93,7 +98,14 @@ async function handleAction(action, conversationId, url) {
 async function openApp(target) {
   const list = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
   for (const client of list) {
-    if ("focus" in client) { client.navigate(target); return client.focus(); }
+    if (!("focus" in client)) continue;
+    // navigate() is refused for a window this worker does not control yet.
+    // Left alone, the app came to the front on whatever screen it was on.
+    try {
+      const shown = await client.focus();
+      await shown.navigate(target);
+      return shown;
+    } catch { break; }
   }
   return self.clients.openWindow(target);
 }
